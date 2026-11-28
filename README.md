@@ -340,7 +340,8 @@ its default:
 # host = "http://localhost:11434"
 [stt]
 # model = "small"                   # whisper size: tiny/base/small/medium/large-v3
-#                                   # or a HF repo id: "KBLab/kb-whisper-small" is much better
+#                                   # or a faster-whisper (CTranslate2) HF repo id, e.g.
+#                                   # "KBLab/kb-whisper-small": much better
 #                                   # on Swedish speech, likely weaker on English
 # language = "auto"                 # auto-detects Swedish and English
 [tts]

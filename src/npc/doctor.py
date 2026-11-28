@@ -24,11 +24,16 @@ class CheckResult:
     fix_label: str = ""  # human sentence for the [y/N] prompt
 
 
-def _whisper_cache_dir(model_size: str) -> Path:
+def _whisper_cached(model: str) -> bool:
+    if Path(model).expanduser().is_dir():  # faster-whisper also loads a local model directory
+        return True
     hub = Path(os.environ.get("HF_HOME", Path.home() / ".cache" / "huggingface")) / "hub"
-    if "/" in model_size:  # a Hugging Face repo id, e.g. KBLab/kb-whisper-small
-        return hub / f"models--{model_size.replace('/', '--')}"
-    return hub / f"models--Systran--faster-whisper-{model_size}"
+    if "/" in model:  # a Hugging Face repo id, e.g. KBLab/kb-whisper-small
+        repo = hub / f"models--{model.replace('/', '--')}"
+    else:
+        repo = hub / f"models--Systran--faster-whisper-{model}"
+    # A failed or non-CTranslate2 download leaves the folder without model.bin.
+    return any(repo.glob("snapshots/*/model.bin"))
 
 
 def whisper_detail(device: str) -> str:
@@ -85,7 +90,7 @@ def run_checks(config: Config, deep: bool = False) -> list[CheckResult]:
         ))
 
     # 3. Whisper model cached (offline after first download)
-    cached = _whisper_cache_dir(config.stt.model).exists()
+    cached = _whisper_cached(config.stt.model)
     detail = "cached" if cached else "not downloaded yet"
     if deep:
         # Loading it is the only way to learn which device it really got —
