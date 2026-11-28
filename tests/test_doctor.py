@@ -5,7 +5,13 @@ import sys
 import pytest
 
 from npc.config import Config, TtsConfig
-from npc.doctor import CheckResult, apply_fixes, npc_voice_checks, whisper_detail
+from npc.doctor import (
+    CheckResult,
+    _whisper_cached,
+    apply_fixes,
+    npc_voice_checks,
+    whisper_detail,
+)
 from npc.tts import download_hint
 
 
@@ -153,3 +159,19 @@ def test_lore_check_flags_thin_pdf(tmp_path):
     thin = [c for c in checks if c.name == "Lore (character)"]
     assert len(thin) == 1 and not thin[0].ok
     assert "scanned/image PDF" in thin[0].detail
+
+
+def test_whisper_cached_needs_model_bin_or_a_local_dir(monkeypatch, tmp_path):
+    monkeypatch.setenv("HF_HOME", str(tmp_path))
+    snap = tmp_path / "hub" / "models--KBLab--kb-whisper-small" / "snapshots" / "abc"
+    snap.mkdir(parents=True)
+    (snap / "config.json").write_text("{}")
+    assert not _whisper_cached("KBLab/kb-whisper-small")  # partial download
+    (snap / "model.bin").write_bytes(b"")
+    assert _whisper_cached("KBLab/kb-whisper-small")
+    assert not _whisper_cached("small")
+    systran = tmp_path / "hub" / "models--Systran--faster-whisper-small" / "snapshots" / "x"
+    systran.mkdir(parents=True)
+    (systran / "model.bin").write_bytes(b"")
+    assert _whisper_cached("small")
+    assert _whisper_cached(str(tmp_path))  # local model directory
