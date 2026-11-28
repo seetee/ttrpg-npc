@@ -26,6 +26,8 @@ class CheckResult:
 
 def _whisper_cache_dir(model_size: str) -> Path:
     hub = Path(os.environ.get("HF_HOME", Path.home() / ".cache" / "huggingface")) / "hub"
+    if "/" in model_size:  # a Hugging Face repo id, e.g. KBLab/kb-whisper-small
+        return hub / f"models--{model_size.replace('/', '--')}"
     return hub / f"models--Systran--faster-whisper-{model_size}"
 
 

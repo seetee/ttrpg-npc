@@ -5,7 +5,13 @@ import sys
 import pytest
 
 from npc.config import Config, TtsConfig
-from npc.doctor import CheckResult, apply_fixes, npc_voice_checks, whisper_detail
+from npc.doctor import (
+    CheckResult,
+    _whisper_cache_dir,
+    apply_fixes,
+    npc_voice_checks,
+    whisper_detail,
+)
 from npc.tts import download_hint
 
 
@@ -153,3 +159,9 @@ def test_lore_check_flags_thin_pdf(tmp_path):
     thin = [c for c in checks if c.name == "Lore (character)"]
     assert len(thin) == 1 and not thin[0].ok
     assert "scanned/image PDF" in thin[0].detail
+
+
+def test_whisper_cache_dir_handles_sizes_and_repo_ids(monkeypatch, tmp_path):
+    monkeypatch.setenv("HF_HOME", str(tmp_path))
+    assert _whisper_cache_dir("small").name == "models--Systran--faster-whisper-small"
+    assert _whisper_cache_dir("KBLab/kb-whisper-small").name == "models--KBLab--kb-whisper-small"
