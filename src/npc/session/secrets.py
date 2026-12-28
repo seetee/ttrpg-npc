@@ -16,11 +16,20 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ..config import read_text
 from .logbook import _atomic_write
 
 MODES = ("hesitate", "deflect")
 
-MARKER_RE = re.compile(r"\[\s*CHECK\s*:\s*([A-Za-z0-9-]+)\s*\]", re.IGNORECASE)
+# Lenient on purpose: small models drop a bracket now and then, and an id that
+# slips through is spoken aloud and shown on the table screen.
+MARKER_RE = re.compile(
+    r"(?i:[\[(]\s*CHECK\s*:\s*([a-z0-9-]*)[^\])\n]*[\])]?)"
+    r"|\bCHECK:\s*([a-z0-9][a-z0-9-]*)[\])]?")
+# the start of a marker at the end of the text so far (MarkerScrubber)
+_PARTIAL_MARKER_RE = re.compile(
+    r"(?:(?i:[\[(]\s*(?:C|CH|CHE|CHEC|CHECK\s*(?::[^\])\n]*)?)?)"
+    r"|\b(?:C|CH|CHE|CHEC|CHECK(?::\s*[a-z0-9-]*)?))$")
 
 _ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 _HEADING_RE = re.compile(r"^## +(.+?)\s*$", re.MULTILINE)
@@ -69,7 +78,7 @@ class SecretsSheet:
     def load(cls, path: Path) -> SecretsSheet:
         if not path.exists():
             return cls()
-        return cls.parse(path.read_text(encoding="utf-8"))
+        return cls.parse(read_text(path))
 
     def render(self) -> str:
         parts = [self.preamble.strip()] if self.preamble.strip() else []
@@ -130,8 +139,8 @@ def find_markers(raw: str) -> list[str]:
     """All [CHECK:id] markers in a raw LLM reply, lowercased, deduped, in order."""
     seen: list[str] = []
     for m in MARKER_RE.finditer(raw):
-        secret_id = m.group(1).lower()
-        if secret_id not in seen:
+        secret_id = (m.group(1) or m.group(2) or "").lower()
+        if secret_id and secret_id not in seen:
             seen.append(secret_id)
     return seen
 
@@ -146,24 +155,22 @@ def strip_markers(text: str) -> str:
 class MarkerScrubber:
     """Removes [CHECK:id] markers from a token stream before it reaches the
     overlay (NpcReplyChunk shows the raw feed on the table screen). A marker
-    can be split across chunks, so text from an unclosed '[' is held back
-    until its ']' arrives or the stream ends."""
+    can be split across chunks, so anything that may be the start of one is
+    held back until it is complete, ruled out, or the stream ends."""
 
     def __init__(self) -> None:
         self._held = ""
 
     def feed(self, chunk: str) -> str:
-        text = MARKER_RE.sub("", self._held + chunk)
-        cut = text.rfind("[")
-        if cut != -1 and "]" not in text[cut:]:
-            self._held = text[cut:]
-            return text[:cut]
-        self._held = ""
-        return text
+        text = self._held + chunk
+        partial = _PARTIAL_MARKER_RE.search(text)
+        cut = partial.start() if partial else len(text)
+        self._held = text[cut:]
+        return strip_markers(text[:cut])
 
     def flush(self) -> str:
         held, self._held = self._held, ""
-        return held
+        return strip_markers(held)
 
 
 def revealed_block(secrets: list[Secret]) -> str:

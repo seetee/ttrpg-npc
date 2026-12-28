@@ -138,9 +138,9 @@ def test_marker_scrubber_streams_clean_text():
     out += s.flush()
     assert out == "Hello there.  More text."
 
-    s = MarkerScrubber()  # an unclosed non-marker bracket is released at flush
-    assert s.feed("I saw [something") == "I saw "
-    assert s.flush() == "[something"
+    s = MarkerScrubber()  # a bracket that cannot be a marker is not held back
+    assert s.feed("I saw [something") == "I saw [something"
+    assert s.flush() == ""
 
     s = MarkerScrubber()  # whole marker in one chunk
     assert s.feed("Wait. [CHECK:x] Done.") == "Wait.  Done."

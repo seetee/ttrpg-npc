@@ -67,6 +67,8 @@ from .session.secrets import (
     FALLBACK_STALL,
     MarkerScrubber,
     Secret,
+    SecretsError,
+    SecretsSheet,
     delivery_instruction,
     deny_note,
     find_markers,
@@ -364,12 +366,16 @@ class NPCApp:
             case "/npc":
                 self._cmd_npc(arg)
             case "/yes" | "/no":
-                if not self.active.pending_secret:
+                # the slot and id travel along: a queued /npc must not turn
+                # this into a decision about somebody else's secret
+                slot = self.active
+                if not slot.pending_secret:
                     self._emit(SecretNote("[no secret is awaiting a decision]"))
                 else:
-                    self._queue.put(("secret", (cmd == "/yes", arg)))
+                    self._queue.put(("secret", (slot, slot.pending_secret,
+                                                cmd == "/yes", arg)))
             case "/later":
-                self._queue.put(("later", None))
+                self._queue.put(("later", (self.active, self.active.pending_secret)))
             case "/reveal":
                 self._cmd_reveal(arg)
             case "/secrets":
@@ -377,8 +383,8 @@ class NPCApp:
             case "/save":
                 self._queue.put(("save", None))
             case "/reload":
-                self._load_roster()
                 try:
+                    self._load_roster()
                     self._reload_config()
                 except Exception as e:
                     self._emit(ErrorOccurred(f"not reloaded, keeping what was loaded before: {e}"))
@@ -429,9 +435,9 @@ class NPCApp:
                 elif kind == "secret":
                     self._resolve_secret(*payload)
                 elif kind == "later":
-                    self._dismiss_secret()
+                    self._dismiss_secret(*payload)
                 elif kind == "unlock":
-                    self._unlock_secret(payload)
+                    self._unlock_secret(*payload)
                 elif kind == "save":
                     if self.has_unsaved_turns:
                         self._write_logbook_entries("save")
@@ -621,7 +627,7 @@ class NPCApp:
             spoken_any = False
             for sentence in iter_sentences(chunks()):
                 marker_ids.extend(find_markers(sentence))
-                cleaned = strip_decoration(sentence, self.npc_name)
+                cleaned = strip_decoration(strip_markers(sentence), self.npc_name)
                 if not cleaned:  # a pure stage direction is never spoken
                     continue
                 if looks_foreign(cleaned):
@@ -653,12 +659,13 @@ class NPCApp:
         self.transcript.append_turn(slot.name, reply)
         self._emit(NpcReplied(slot.name, reply))
 
-    def _add_ooc(self, text: str, emit: bool = True) -> None:
+    def _add_ooc(self, text: str, emit: bool = True,
+                 slot: CharacterSlot | None = None) -> None:
         """Worker handler for bare typed lines: a standing GM note for
         whichever NPC is active when it is processed. Secret-flow notes pass
         emit=False — GmNoteAdded reaches the overlay, and secret ids/hints
         must never ride the table-facing stream."""
-        slot = self.active
+        slot = slot or self.active
         slot.ooc_notes.append(text)
         slot.history.add_ooc(text)
         slot.turns.append(("GM", text))
@@ -704,7 +711,7 @@ class NPCApp:
         elif secret.revealed:
             self._emit(SecretNote(f"[({secret_id}) is already revealed]"))
         else:
-            self._queue.put(("unlock", secret_id))
+            self._queue.put(("unlock", (slot, secret_id)))
 
     def _cmd_secrets(self) -> None:
         slot = self.active
@@ -725,12 +732,15 @@ class NPCApp:
             lines.append(f"{mark} — ({s.id}) {s.hint}")
         self._emit(SecretList(slot.name, tuple(lines)))
 
-    def _resolve_secret(self, approved: bool, note: str) -> None:
-        """Worker: settle the pending request (/yes or /no)."""
-        slot = self.active
-        secret_id = slot.pending_secret
-        secret = slot.secrets.get(secret_id) if secret_id else None
-        if secret is None:  # raced a /reload or the queue; nothing to settle
+    def _resolve_secret(self, slot: CharacterSlot, secret_id: str,
+                        approved: bool, note: str) -> None:
+        """Worker: settle the request that was pending when the GM typed
+        /yes or /no."""
+        if slot.pending_secret != secret_id:  # already settled (typed twice)
+            self._emit(SecretNote(f"[({secret_id}) is already decided]"))
+            return
+        secret = slot.secrets.get(secret_id)
+        if secret is None:  # a /reload removed it; nothing to settle
             slot.pending_secret = None
             self._emit(SecretNote("[no secret is awaiting a decision]"))
             return
@@ -739,20 +749,21 @@ class NPCApp:
             self._emit(SecretPondering(slot.name, active=False))
         if not approved:
             slot.denied_secrets.add(secret.id)
-            self._add_ooc(deny_note(secret, note), emit=False)
+            self._add_ooc(deny_note(secret, note), emit=False, slot=slot)
             self._emit(SecretResolved(slot.name, secret.id, False, note))
             return
         self._mark_revealed(slot, secret)
         self._emit(SecretResolved(slot.name, secret.id, True, note))
-        self._deliver_secret(slot, secret, note)
+        if slot is self.active:
+            self._deliver_secret(slot, secret, note)
+        else:  # someone else has the floor (and the voice) now
+            self._note_unlocked(slot, secret, note)
 
-    def _dismiss_secret(self) -> None:
+    def _dismiss_secret(self, slot: CharacterSlot, secret_id: str | None) -> None:
         """Worker: /later — clear the pending request WITHOUT denying, e.g.
         for a spurious marker on an unrelated line. The secret stays locked
         and listed, so the NPC may raise it again."""
-        slot = self.active
-        secret_id = slot.pending_secret
-        if not secret_id:
+        if not secret_id or slot.pending_secret != secret_id:
             self._emit(SecretNote("[no secret is awaiting a decision]"))
             return
         slot.pending_secret = None
@@ -762,10 +773,9 @@ class NPCApp:
         self._emit(SecretNote(
             f"[dismissed — ({secret_id}) stays locked and may come up again]"))
 
-    def _unlock_secret(self, secret_id: str) -> None:
+    def _unlock_secret(self, slot: CharacterSlot, secret_id: str) -> None:
         """Worker: /reveal — unlock proactively, no immediate speech; the NPC
         volunteers it at the next natural moment instead."""
-        slot = self.active
         secret = slot.secrets.get(secret_id)
         if secret is None or secret.revealed:
             self._emit(SecretNote(f"[({secret_id}) not unlockable — /secrets lists them]"))
@@ -776,21 +786,41 @@ class NPCApp:
                 self._emit(SecretPondering(slot.name, active=False))
         slot.denied_secrets.discard(secret.id)
         self._mark_revealed(slot, secret)
+        self._note_unlocked(slot, secret)
+        self._emit(SecretResolved(slot.name, secret.id, True, ""))
+
+    def _note_unlocked(self, slot: CharacterSlot, secret: Secret,
+                       rider: str = "") -> None:
+        extra = f" GM adds: {rider}" if rider else ""
         self._add_ooc(
             f"The GM has unlocked the topic ({secret.id}) — your character "
             "now knows it fully (see 'Knowledge you may now share'); bring it "
-            "up at the next natural moment.", emit=False)
-        self._emit(SecretResolved(slot.name, secret.id, True, ""))
+            f"up at the next natural moment.{extra}", emit=False, slot=slot)
 
     def _mark_revealed(self, slot: CharacterSlot, secret: Secret) -> None:
         """Persist the reveal (atomic write-back) and put it on the record so
         the session summary knows what the players learned."""
         secret.revealed = f"session {self.session_no}"
         if slot.secrets_path is not None:
-            slot.secrets.save(slot.secrets_path)
+            self._write_back_reveal(slot.secrets_path, secret)
         slot.turns.append(("GM", f"revealed the secret ({secret.id}): {secret.hint}"))
         slot.dirty = True
         self.transcript.append_turn("GM", f"[revealed secret ({secret.id}): {secret.hint}]")
+
+    def _write_back_reveal(self, path, secret: Secret) -> None:
+        """Mark the secret in the file AS IT IS NOW — the GM may have edited
+        it since it was loaded, and those edits must survive."""
+        try:
+            sheet = SecretsSheet.load(path)
+            entry = sheet.get(secret.id)
+            if entry is None:
+                raise SecretsError(f"it no longer contains '{secret.id}'")
+            entry.revealed = secret.revealed
+            sheet.save(path)
+        except (SecretsError, ConfigError, OSError) as e:
+            self._emit(SecretNote(
+                f"[({secret.id}) is revealed for now, but {path.name} was left "
+                f"untouched: {e}. Add 'revealed: {secret.revealed}' to it yourself]"))
 
     def _deliver_secret(self, slot: CharacterSlot, secret: Secret,
                         rider: str) -> None:
