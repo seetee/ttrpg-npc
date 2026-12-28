@@ -59,6 +59,8 @@ from .roster import (
 from .session.logbook import Transcript
 from .session.lore import estimate_tokens, suggest_num_ctx
 from .session.prompt import (
+    MOODS,
+    WRAP_UP,
     build_system_prompt,
     extract_dialogue,
     looks_foreign,
@@ -89,6 +91,9 @@ Talking
   <typed text> + Enter      out-of-character GM instruction ("be more hostile")
   /say <text>               typed in-character player line (no mic needed)
   /npc [name]               list NPCs / switch who you're talking to
+  /mood <mood>              friendlier, colder or frightened, until you change
+                            it; the same mood again = back to normal
+  /mood wrap-up             the next reply ends the conversation
 
 Secrets (gated clues from secrets.md — the NPC asks before revealing)
   /yes [note]               approve the pending reveal; the note steers HOW
@@ -107,7 +112,7 @@ Session
   /quit                     exit WITHOUT saving a summary
   /help                     this text"""
 
-COMMANDS = ("/say", "/npc", "/yes", "/no", "/later", "/secrets", "/reveal",
+COMMANDS = ("/say", "/npc", "/mood", "/yes", "/no", "/later", "/secrets", "/reveal",
             "/save", "/reload", "/status", "/help", "/end", "/quit")
 
 
@@ -353,6 +358,22 @@ class NPCApp:
             return
         self._queue.put(("utterance", clip))
 
+    def stop_all(self) -> None:
+        """Silence the NPC, or drop a recording that was started by mistake."""
+        # busy until the microphone is closed, or a quick new press loses its clip
+        if self._set_state_if({State.RECORDING}, State.PROCESSING):
+            try:
+                self.recorder.stop()
+            except Exception as e:
+                self._emit(MicrophoneError(str(e)))
+            self._set_state_if({State.PROCESSING}, State.IDLE)
+            self._emit(RecordingDiscarded("cancelled"))
+        elif self.state is State.SPEAKING and self.speaker is not None:
+            self.speaker.stop()
+
+    def next_npc(self) -> None:
+        self._queue.put(("next-npc", None))
+
     # ---------- typed input (main thread) ----------
 
     def handle_line(self, line: str) -> str:
@@ -378,6 +399,11 @@ class NPCApp:
                     self._queue.put(("say", arg))
             case "/npc":
                 self._cmd_npc(arg)
+            case "/mood":
+                if arg in MOODS or arg == "wrap-up":
+                    self._queue.put(("mood", arg))
+                else:
+                    self._emit(Info(f"[usage: /mood {' | '.join(MOODS)} | wrap-up]"))
             case "/yes" | "/no":
                 # the slot and id travel along: a queued /npc must not turn
                 # this into a decision about somebody else's secret
@@ -448,6 +474,10 @@ class NPCApp:
                     self._add_ooc(payload)
                 elif kind == "npc":
                     self._switch_npc(payload)
+                elif kind == "next-npc":
+                    self._next_npc()
+                elif kind == "mood":
+                    self._set_mood(payload)
                 elif kind == "secret":
                     self._resolve_secret(*payload)
                 elif kind == "later":
@@ -516,6 +546,11 @@ class NPCApp:
         self.transcript.append_turn(self._player_tag(slot), text)
         system = self._system_prompt(slot)
         messages = slot.history.as_messages()
+        manner = ([MOODS[slot.mood]] if slot.mood else []) + [WRAP_UP] * slot.wrap_up
+        slot.wrap_up = False
+        if manner:
+            messages.append({"role": "user", "content":
+                             f"GM NOTE (out-of-character): {' '.join(manner)}"})
         self._warn_if_over_budget(system, messages)
 
         timings: dict[str, float] = {}
@@ -698,6 +733,16 @@ class NPCApp:
         self.transcript.append_turn("GM", text)
         if emit:
             self._emit(GmNoteAdded(text))
+
+    def _set_mood(self, mood: str) -> None:
+        slot = self.active
+        if mood == "wrap-up":
+            slot.wrap_up = not slot.wrap_up
+            now = "wraps up with the next reply" if slot.wrap_up else "keeps talking"
+        else:
+            slot.mood = "" if slot.mood == mood else mood
+            now = slot.mood or "back to normal"
+        self._emit(Info(f"[{slot.name}: {now}]"))
 
     # ---------- GM-gated secrets ----------
 
@@ -892,6 +937,14 @@ class NPCApp:
             lines.append(f"{marker}{slot.name} ({slot.stem}) — voice {voice}"
                          + ("  [active]" if slot is self.active else ""))
         return "\n".join(lines)
+
+    def _next_npc(self) -> None:
+        """Worker thread, so that two quick presses move two steps."""
+        stems = list(self.roster)
+        if len(stems) == 1:
+            self._emit(Info(f"[{self.npc_name} is the only NPC in this campaign]"))
+            return
+        self._switch_npc(stems[(stems.index(self.active.stem) + 1) % len(stems)])
 
     def _switch_npc(self, stem: str) -> None:
         """Worker thread: swap the active slot. Speaker is assigned BEFORE
