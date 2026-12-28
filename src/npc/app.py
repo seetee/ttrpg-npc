@@ -146,7 +146,6 @@ class NPCApp:
                               for slot in self.roster.values())
 
         if self.recorder is not None:
-            # only a VAD recorder ever fires this; harmless for push-to-talk
             self.recorder.on_auto_stop = self.on_auto_stop
 
     # ---------- per-NPC state (delegates to the active CharacterSlot) ----------
@@ -298,7 +297,7 @@ class NPCApp:
 
     # ---------- push-to-talk callbacks (hotkey thread) ----------
 
-    def on_ptt_press(self) -> None:
+    def on_ptt_press(self, auto_stop: bool = False) -> None:
         if self.recorder is None or self.transcriber is None:
             self._emit(VoiceUnavailable())
             return
@@ -313,13 +312,20 @@ class NPCApp:
             self.speaker.stop()  # barge-in
         self._emit(StateChanged(State.RECORDING))
         try:
-            self.recorder.start()
+            self.recorder.start(auto_stop)
         except Exception as e:
             self._set_state_if({State.RECORDING}, State.IDLE)
             self._emit(MicrophoneError(str(e)))
             return
-        self._emit(RecordingStarted(
-            auto_stop=getattr(self.recorder, "is_auto_stop", False)))
+        self._emit(RecordingStarted(auto_stop=auto_stop))
+
+    def toggle_talk(self) -> None:
+        """For a key that is pressed, not held: press to talk, then fall silent
+        or press again to send."""
+        if self.state is State.RECORDING:
+            self.on_ptt_release()
+        else:
+            self.on_ptt_press(auto_stop=True)
 
     def on_ptt_release(self) -> None:
         if not self._set_state_if({State.RECORDING}, State.PROCESSING):
@@ -333,7 +339,7 @@ class NPCApp:
         self._enqueue_clip(clip)
 
     def on_auto_stop(self, clip: AudioClip) -> None:
-        """Fired by a VAD recorder (from its finalizer thread) when silence
+        """Fired by the recorder (from its watcher thread) when silence
         ends the recording; a manual stop that won the state race makes this
         a no-op — exactly one of the two paths enqueues the clip."""
         if not self._set_state_if({State.RECORDING}, State.PROCESSING):

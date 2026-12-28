@@ -1,9 +1,7 @@
 """Microphone capture. 16 kHz mono int16 — feeds faster-whisper directly.
 
-Two recorders behind one protocol: PushToTalkRecorder records between
-start() (key down) and stop() (key up); VadRecorder starts on a tap and
-fires `on_auto_stop(clip)` itself once trailing silence (or a max-duration
-safety cap) ends the utterance. Nothing downstream cares which one runs.
+One recorder for both ways to talk: hold a key (start and stop), or press once
+and let the end of speech stop it (`auto_stop`, for tap mode and buttons).
 """
 
 from __future__ import annotations
@@ -70,172 +68,115 @@ def select_microphone(wanted: str) -> str | None:
 class Recorder(Protocol):
     on_auto_stop: Callable[[AudioClip], None] | None
 
-    def start(self) -> None: ...
+    def start(self, auto_stop: bool = False) -> None: ...
     def stop(self) -> AudioClip: ...
 
 
-class PushToTalkRecorder:
-    """v1: records between start() (key down) and stop() (key up)."""
-
-    def __init__(self, sample_rate: int = SAMPLE_RATE, device: int | str | None = None):
-        self.sample_rate = sample_rate
-        self.device = device
-        self.on_auto_stop: Callable[[AudioClip], None] | None = None
-        self._blocks: list[np.ndarray] = []
-        self._stream = None
-
-    def start(self) -> None:
-        import sounddevice as sd
-
-        self._blocks = []
-
-        def callback(indata, frames, time_info, status):
-            self._blocks.append(indata.copy())
-
-        self._stream = sd.InputStream(
-            samplerate=self.sample_rate,
-            channels=1,
-            dtype="int16",
-            device=self.device,
-            callback=callback,
-        )
-        self._stream.start()
-
-    def stop(self) -> AudioClip:
-        if self._stream is not None:
-            self._stream.stop()
-            self._stream.close()
-            self._stream = None
-        if self._blocks:
-            samples = np.concatenate(self._blocks).reshape(-1)
-        else:
-            samples = np.zeros(0, dtype=np.int16)
-        self._blocks = []
-        return AudioClip(samples=samples, sample_rate=self.sample_rate)
+# Silero's own limits: speech starts at the first value, and has ended when it
+# stays below the second
+SPEECH_STARTS = 0.5
+SPEECH_ENDS = 0.35
+VAD_BLOCK = 512  # samples per probability; fixed by the model
 
 
-class SilenceTracker:
-    """Pure per-block state machine deciding when a tap-to-talk recording ends.
+class SpeechEnd:
+    """Decides when someone has finished talking. It asks the Silero model
+    bundled with faster-whisper what is speech, because loudness cannot tell:
+    with music in the room, it never gets quiet.
+    shortcut: singing counts as speech; press again to send, or wait for the cap."""
 
-    Feed each ~30 ms block's dBFS: returns None to keep going, "silence" once
-    speech has been heard and `silence_blocks` consecutive quiet blocks follow,
-    or "max-duration" after `max_blocks` total (even if speech never came —
-    the whisper-side guards absorb a silent clip). Block count is time, so
-    tests need no clock."""
-
-    def __init__(self, threshold_db: float, silence_blocks: int, max_blocks: int):
-        self.threshold_db = threshold_db
-        self.silence_blocks = silence_blocks
-        self.max_blocks = max_blocks
-        self._blocks = 0
-        self._quiet_run = 0
+    def __init__(self, silence_seconds: float, speech_probability):
+        self.quiet_blocks = max(1, round(silence_seconds * SAMPLE_RATE / VAD_BLOCK))
+        self._speech_probability = speech_probability
         self._heard_speech = False
 
-    def feed(self, block_dbfs: float) -> str | None:
-        self._blocks += 1
-        if self._blocks >= self.max_blocks:
-            return "max-duration"
-        if block_dbfs >= self.threshold_db:
-            self._heard_speech = True
-            self._quiet_run = 0
-        elif self._heard_speech:
-            self._quiet_run += 1
-            if self._quiet_run >= self.silence_blocks:
-                return "silence"
-        return None
+    def check(self, samples: np.ndarray) -> bool:
+        """`samples` is everything recorded so far; only the last seconds count."""
+        blocks = min(len(samples) // VAD_BLOCK,
+                     self.quiet_blocks + 3 * SAMPLE_RATE // VAD_BLOCK)
+        if blocks == 0:
+            return False
+        tail = AudioClip(samples[-blocks * VAD_BLOCK:]).to_float32()
+        speech = np.asarray(self._speech_probability(tail)).reshape(-1)
+        self._heard_speech |= bool((speech >= SPEECH_STARTS).any())
+        return (self._heard_speech and blocks >= self.quiet_blocks
+                and bool((speech[-self.quiet_blocks:] < SPEECH_ENDS).all()))
 
 
-class VadRecorder:
-    """v2 tap-to-talk: start() on a tap; trailing silence (or the max-duration
-    cap) ends the recording and fires on_auto_stop(clip).
+class MicRecorder:
+    """Records from start() to stop(). With auto_stop it also ends by itself,
+    when the speaker falls silent or max_seconds is reached, and hands the clip
+    to on_auto_stop.
 
-    Thread story: the sounddevice callback only appends blocks and feeds the
-    SilenceTracker — PortAudio forbids closing a stream from its own callback —
-    and sets an event on a stop verdict. A finalizer thread waits on that
-    event and closes/concatenates under the lock; stop() (second tap or
-    shutdown) does the same and is idempotent. Guarantees: on_auto_stop fires
-    at most once, never after stop() has returned the clip, and always
-    outside the lock."""
+    Thread story: the sounddevice callback only appends blocks. A watcher thread
+    looks at them five times a second and closes the stream under the lock;
+    stop() does the same. Guarantees: on_auto_stop fires at most once, never
+    after stop() has returned the clip, and always outside the lock."""
 
-    is_auto_stop = True  # lets the app render "pause to send" instead of "release"
+    def __init__(self, *, silence_seconds: float = 1.2, max_seconds: float = 30.0,
+                 device: int | str | None = None, speech_probability=None):
+        if speech_probability is None:
+            from faster_whisper.vad import get_vad_model
 
-    def __init__(self, *, threshold_db: float, silence_seconds: float = 1.2,
-                 max_seconds: float = 30.0, sample_rate: int = SAMPLE_RATE,
-                 device: int | str | None = None, block_ms: int = 30):
-        self.sample_rate = sample_rate
+            speech_probability = get_vad_model()
         self.device = device
-        self.threshold_db = threshold_db
         self.silence_seconds = silence_seconds
         self.max_seconds = max_seconds
-        self.block_size = max(1, int(sample_rate * block_ms / 1000))
         self.on_auto_stop: Callable[[AudioClip], None] | None = None
+        self._speech_probability = speech_probability
         self._blocks: list[np.ndarray] = []
         self._stream = None
         self._lock = threading.Lock()
-        self._verdict = threading.Event()
-        self._finalized = False
+        self._stopped = threading.Event()  # a new one per recording
 
-    def start(self) -> None:
+    def start(self, auto_stop: bool = False) -> None:
         import sounddevice as sd
 
-        blocks_per_second = self.sample_rate / self.block_size
-        tracker = SilenceTracker(
-            self.threshold_db,
-            silence_blocks=max(1, round(self.silence_seconds * blocks_per_second)),
-            max_blocks=max(1, round(self.max_seconds * blocks_per_second)),
-        )
-        self._blocks = []
-        self._verdict.clear()
-        self._finalized = False
+        self._blocks = blocks = []
+        self._stopped = stopped = threading.Event()
 
         def callback(indata, frames, time_info, status):
-            block = indata.copy()
-            self._blocks.append(block)
-            clip = AudioClip(samples=block.reshape(-1), sample_rate=self.sample_rate)
-            if tracker.feed(clip.dbfs()) is not None:
-                self._verdict.set()
+            blocks.append(indata.copy())
 
-        self._stream = sd.InputStream(
-            samplerate=self.sample_rate,
-            channels=1,
-            dtype="int16",
-            device=self.device,
-            blocksize=self.block_size,
-            callback=callback,
-        )
+        self._stream = sd.InputStream(samplerate=SAMPLE_RATE, channels=1,
+                                      dtype="int16", device=self.device,
+                                      callback=callback)
         self._stream.start()
-        threading.Thread(target=self._await_verdict, daemon=True,
-                         name="vad-finalizer").start()
+        if auto_stop:
+            threading.Thread(target=self._watch, args=(stopped,), daemon=True,
+                             name="speech-end").start()
 
-    def _await_verdict(self) -> None:
-        self._verdict.wait()
+    def _watch(self, stopped: threading.Event) -> None:
+        speech_end = SpeechEnd(self.silence_seconds, self._speech_probability)
+        while not stopped.wait(0.2):
+            samples = self._samples()
+            if (len(samples) >= self.max_seconds * SAMPLE_RATE
+                    or speech_end.check(samples)):
+                break
         with self._lock:
-            if self._finalized:
-                return  # a manual stop() won the race
+            if stopped.is_set():
+                return  # a manual stop() got there first
             clip = self._finalize()
         if self.on_auto_stop is not None:
             self.on_auto_stop(clip)
 
+    def _samples(self) -> np.ndarray:
+        blocks = list(self._blocks)
+        return (np.concatenate(blocks).reshape(-1) if blocks
+                else np.zeros(0, dtype=np.int16))
+
     def _finalize(self) -> AudioClip:
         """Close the stream and build the clip. Call with self._lock held."""
-        self._finalized = True
+        self._stopped.set()
         if self._stream is not None:
             self._stream.stop()
             self._stream.close()
             self._stream = None
-        if self._blocks:
-            samples = np.concatenate(self._blocks).reshape(-1)
-        else:
-            samples = np.zeros(0, dtype=np.int16)
+        clip = AudioClip(self._samples())
         self._blocks = []
-        return AudioClip(samples=samples, sample_rate=self.sample_rate)
+        return clip
 
     def stop(self) -> AudioClip:
-        """Manual stop (second tap / shutdown); empty clip if VAD already won."""
+        """The clip; empty if the recording already ended by itself."""
         with self._lock:
-            if self._finalized:
-                clip = AudioClip(np.zeros(0, dtype=np.int16), self.sample_rate)
-            else:
-                clip = self._finalize()
-        self._verdict.set()  # release the finalizer thread
-        return clip
+            return self._finalize()

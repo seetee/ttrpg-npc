@@ -1,4 +1,4 @@
-"""SilenceTracker + VadRecorder: tap-to-talk auto-stop, no audio hardware."""
+"""MicRecorder and SpeechEnd: when a recording ends, no audio hardware."""
 
 import sys
 import threading
@@ -7,40 +7,55 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from npc.audio.recorder import AudioClip, SilenceTracker, VadRecorder
+from npc.audio.recorder import SAMPLE_RATE, VAD_BLOCK, AudioClip, MicRecorder, SpeechEnd
 
-LOUD = -20.0
-QUIET = -60.0
-THRESHOLD = -45.0
+SPEECH, MUSIC, SILENCE = 8000, 3000, 0
 
 
-def test_silence_after_speech_stops():
-    tracker = SilenceTracker(THRESHOLD, silence_blocks=3, max_blocks=100)
-    verdicts = [tracker.feed(db) for db in (LOUD, LOUD, QUIET, QUIET, QUIET)]
-    assert verdicts == [None, None, None, None, "silence"]
+def fake_probability(audio):
+    """Stands in for Silero: only the SPEECH level is speech, music is not."""
+    level = np.abs(audio.reshape(-1, VAD_BLOCK)).max(axis=1) * 32768
+    return np.where(level > 5000, 0.9, 0.1)
 
 
-def test_leading_silence_alone_never_stops_before_max():
-    tracker = SilenceTracker(THRESHOLD, silence_blocks=3, max_blocks=10)
-    verdicts = [tracker.feed(QUIET) for _ in range(10)]
-    assert verdicts == [None] * 9 + ["max-duration"]
+def sound(level, seconds):
+    return np.full(int(seconds * SAMPLE_RATE), level, dtype=np.int16)
 
 
-def test_speech_resets_the_quiet_run():
-    tracker = SilenceTracker(THRESHOLD, silence_blocks=2, max_blocks=100)
-    verdicts = [tracker.feed(db) for db in (LOUD, QUIET, LOUD, QUIET, QUIET)]
-    assert verdicts == [None] * 4 + ["silence"]
+def ends(*parts, silence_seconds=0.5):
+    return SpeechEnd(silence_seconds, fake_probability).check(np.concatenate(parts))
 
 
-def test_max_duration_wins_even_mid_speech():
-    tracker = SilenceTracker(THRESHOLD, silence_blocks=100, max_blocks=3)
-    assert [tracker.feed(LOUD) for _ in range(3)] == [None, None, "max-duration"]
+def test_silence_after_speech_ends_it():
+    assert ends(sound(SPEECH, 1), sound(SILENCE, 0.6))
 
 
-# ---------- VadRecorder with a fake sounddevice ----------
+def test_music_after_speech_ends_it_too():
+    assert ends(sound(SPEECH, 1), sound(MUSIC, 0.6))
+
+
+def test_a_short_pause_does_not_end_it():
+    assert not ends(sound(SPEECH, 1), sound(SILENCE, 0.2))
+
+
+def test_waiting_before_the_first_word_does_not_end_it():
+    assert not ends(sound(MUSIC, 3))
+
+
+def test_nothing_recorded_yet():
+    assert not ends(sound(SPEECH, 0))
+
+
+def test_speech_that_left_the_window_still_counts():
+    speech_end = SpeechEnd(0.5, fake_probability)
+    assert not speech_end.check(sound(SPEECH, 1))
+    assert speech_end.check(np.concatenate([sound(SPEECH, 1), sound(MUSIC, 9)]))
+
+
+# ---------- MicRecorder with a fake sounddevice ----------
 
 class FakeStream:
-    def __init__(self, samplerate, channels, dtype, device, blocksize, callback):
+    def __init__(self, callback, **_kwargs):
         self.callback = callback
         self.closed = False
 
@@ -53,67 +68,91 @@ class FakeStream:
     def close(self):
         self.closed = True
 
+    def hear(self, samples):
+        self.callback(samples.reshape(-1, 1), len(samples), None, None)
 
-def make_recorder(monkeypatch):
-    streams = []
+
+@pytest.fixture
+def streams(monkeypatch):
+    opened = []
 
     def input_stream(**kwargs):
-        stream = FakeStream(**kwargs)
-        streams.append(stream)
-        return stream
+        opened.append(FakeStream(**kwargs))
+        return opened[-1]
 
     monkeypatch.setitem(sys.modules, "sounddevice",
                         SimpleNamespace(InputStream=input_stream))
-    # block_ms=30 → 480 samples/block; silence_seconds=0.06 → 2 quiet blocks stop
-    recorder = VadRecorder(threshold_db=THRESHOLD, silence_seconds=0.06,
-                           max_seconds=10.0, block_ms=30)
-    return recorder, streams
+    return opened
 
 
-LOUD_BLOCK = np.full((480, 1), 8000, dtype=np.int16)
-QUIET_BLOCK = np.zeros((480, 1), dtype=np.int16)
+def make_recorder(max_seconds=30.0):
+    recorder = MicRecorder(silence_seconds=0.5, max_seconds=max_seconds,
+                           speech_probability=fake_probability)
+    clips, fired = [], threading.Event()
 
-
-def test_vad_recorder_fires_on_auto_stop_exactly_once(monkeypatch):
-    recorder, streams = make_recorder(monkeypatch)
-    clips = []
-    fired = threading.Event()
-
-    def on_auto(clip):
+    def on_auto_stop(clip):
         clips.append(clip)
         fired.set()
 
-    recorder.on_auto_stop = on_auto
-    recorder.start()
-    callback = streams[0].callback
-    callback(LOUD_BLOCK, 480, None, None)
-    callback(QUIET_BLOCK, 480, None, None)
-    callback(QUIET_BLOCK, 480, None, None)   # 2nd quiet block → verdict
+    recorder.on_auto_stop = on_auto_stop
+    return recorder, clips, fired
+
+
+def join_watchers():
+    for thread in threading.enumerate():
+        if thread.name == "speech-end":
+            thread.join(timeout=2)
+
+
+def test_auto_stop_fires_exactly_once(streams):
+    recorder, clips, fired = make_recorder()
+    recorder.start(auto_stop=True)
+    streams[0].hear(sound(SPEECH, 1))
+    streams[0].hear(sound(MUSIC, 1))
 
     assert fired.wait(timeout=2)
-    assert len(clips) == 1
-    assert clips[0].duration == pytest.approx(3 * 480 / 16000)
+    assert clips[0].duration == pytest.approx(2)
     assert streams[0].closed
-
-    # a manual stop afterwards returns an empty clip and never re-fires
+    # a manual stop afterwards returns an empty clip and never fires again
     assert recorder.stop().duration == 0
     assert len(clips) == 1
 
 
-def test_manual_stop_wins_and_auto_never_fires(monkeypatch):
-    recorder, streams = make_recorder(monkeypatch)
-    fired = []
-    recorder.on_auto_stop = fired.append
-    recorder.start()
-    streams[0].callback(LOUD_BLOCK, 480, None, None)
+def test_max_seconds_ends_a_recording_without_a_pause(streams):
+    recorder, clips, fired = make_recorder(max_seconds=2)
+    recorder.start(auto_stop=True)
+    streams[0].hear(sound(SPEECH, 2))
+    assert fired.wait(timeout=2)
+
+
+def test_manual_stop_wins_over_auto_stop(streams):
+    recorder, clips, _ = make_recorder()
+    recorder.start(auto_stop=True)
+    streams[0].hear(sound(SPEECH, 1))
 
     clip = recorder.stop()
     assert isinstance(clip, AudioClip)
-    assert clip.duration == pytest.approx(480 / 16000)
-    assert streams[0].closed
+    assert clip.duration == pytest.approx(1)
+    join_watchers()
+    assert clips == []
 
-    # the finalizer thread was released by stop() and must not call back
-    for thread in threading.enumerate():
-        if thread.name == "vad-finalizer":
-            thread.join(timeout=2)
-    assert fired == []
+
+def test_a_held_key_never_stops_by_itself(streams):
+    recorder, clips, fired = make_recorder(max_seconds=1)
+    recorder.start()
+    streams[0].hear(sound(SPEECH, 1))
+    streams[0].hear(sound(SILENCE, 5))
+    assert not fired.wait(timeout=0.5)
+    assert recorder.stop().duration == pytest.approx(6)
+
+
+def test_an_old_watcher_cannot_end_the_next_recording(streams):
+    recorder, clips, _ = make_recorder()
+    recorder.start(auto_stop=True)
+    recorder.stop()
+    recorder.start()
+    streams[1].hear(sound(SPEECH, 1))
+    streams[1].hear(sound(SILENCE, 1))
+    join_watchers()
+    assert clips == []
+    assert recorder.stop().duration == pytest.approx(2)

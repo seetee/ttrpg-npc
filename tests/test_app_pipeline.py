@@ -55,8 +55,8 @@ class FakeRecorder:
         self.seconds = seconds
         self.silent = False  # True → all-zero samples (below any energy gate)
 
-    def start(self):
-        pass
+    def start(self, auto_stop=False):
+        self.auto_stop = auto_stop
 
     def stop(self):
         n = int(16000 * self.seconds)
@@ -229,14 +229,15 @@ def test_too_short_auto_clip_discarded(app):
     assert app.state is State.IDLE
 
 
-def test_recording_started_flags_auto_stop_recorders(app):
+def test_toggle_talk_starts_hands_free_and_sends_on_the_second_press(app):
     from npc.events import RecordingStarted
 
-    app.recorder.is_auto_stop = True
-    app.on_ptt_press()
-    app.on_ptt_release()
-    drain(app)
+    app.toggle_talk()
+    assert app.state is State.RECORDING and app.recorder.auto_stop
     assert of_type(app, RecordingStarted) == [RecordingStarted(auto_stop=True)]
+    app.toggle_talk()
+    drain(app)
+    assert of_type(app, NpcReplied)
 
 
 def test_busy_while_processing(app):

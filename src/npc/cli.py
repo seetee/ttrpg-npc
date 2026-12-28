@@ -250,24 +250,16 @@ def cmd_run(args) -> int:
 
     transcriber = recorder = None
     if not ({"Whisper model", "Audio input", "Push-to-talk"} & failed_soft):
-        from .audio.recorder import (
-            PushToTalkRecorder,
-            VadRecorder,
-            select_microphone,
-        )
+        from .audio.recorder import MicRecorder, select_microphone
         from .stt import WhisperTranscriber
 
         microphone = select_microphone(config.audio.microphone)
         print("Loading whisper model…")
         transcriber = WhisperTranscriber(config.stt.model, config.stt.language,
                                          config.stt.device)
-        if config.hotkey.mode == "tap":
-            recorder = VadRecorder(threshold_db=config.stt.silence_threshold_db,
-                                   silence_seconds=config.stt.vad_silence_seconds,
-                                   max_seconds=config.stt.vad_max_seconds,
-                                   device=microphone)
-        else:
-            recorder = PushToTalkRecorder(device=microphone)
+        recorder = MicRecorder(silence_seconds=config.stt.vad_silence_seconds,
+                               max_seconds=config.stt.vad_max_seconds,
+                               device=microphone)
     else:
         print("! voice input disabled this session (see FAILs above); /say still works")
 
@@ -483,13 +475,10 @@ def _ptt_callbacks(app, session, typing_key: bool, tap_mode: bool = False):
     - holding it on an empty line types characters into the prompt — snapshot
       the buffer on press and restore it (and flush stdin) on release.
 
-    In tap mode the key toggles instead of holding: first press starts the
-    recording (silence ends it via the VAD recorder), a second press while
-    RECORDING stops it early; key release only does the terminal cleanup.
+    In tap mode a press toggles (app.toggle_talk) and key release only does the
+    terminal cleanup.
     """
     import termios
-
-    from .events import State
 
     state = {"snapshot": "", "typing": False}
 
@@ -506,8 +495,8 @@ def _ptt_callbacks(app, session, typing_key: bool, tap_mode: bool = False):
             return
         state["typing"] = False
         state["snapshot"] = text
-        if tap_mode and app.state is State.RECORDING:
-            app.on_ptt_release()  # second tap = stop early
+        if tap_mode:
+            app.toggle_talk()
         else:
             app.on_ptt_press()
 

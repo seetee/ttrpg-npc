@@ -1,7 +1,6 @@
 """PTT ↔ REPL coexistence: a space pressed mid-line is typing, not push-to-talk."""
 
 from npc.cli import _key_types_text, _ptt_callbacks
-from npc.events import State
 
 
 class FakeBuffer:
@@ -25,13 +24,15 @@ class FakeSession:
 class FakeNPCApp:
     def __init__(self):
         self.calls = []
-        self.state = State.IDLE
 
     def on_ptt_press(self):
         self.calls.append("press")
 
     def on_ptt_release(self):
         self.calls.append("release")
+
+    def toggle_talk(self):
+        self.calls.append("toggle")
 
 
 def make(typing_key=True, buffer_text="", tap_mode=False):
@@ -80,29 +81,13 @@ def test_ptt_works_again_after_a_suppressed_press():
     assert app.calls == ["press", "release"]
 
 
-def test_tap_mode_first_press_starts_release_does_nothing():
+def test_tap_mode_toggles_on_press_and_ignores_the_release():
     app, _, press, release = make(tap_mode=True)
     press()
     release()
-    assert app.calls == ["press"]
-
-
-def test_tap_mode_second_press_stops_early():
-    app, _, press, release = make(tap_mode=True)
     press()
     release()
-    app.state = State.RECORDING
-    press()
-    release()
-    assert app.calls == ["press", "release"]
-
-
-def test_tap_mode_press_during_speaking_barges_in():
-    app, _, press, release = make(tap_mode=True)
-    app.state = State.SPEAKING
-    press()
-    release()
-    assert app.calls == ["press"]   # on_ptt_press handles barge-in itself
+    assert app.calls == ["toggle", "toggle"]
 
 
 def test_tap_mode_still_suppresses_typing():
