@@ -30,7 +30,9 @@ order; the app works after every step.
 - [ ] NPC and place names as Whisper hotwords
 - [ ] Sound cues for recording, sent and busy
 - [ ] Microphone choice in `config.toml`
-- [ ] Compare `gemma4:12b` with the default using the probe scripts
+- [ ] Compare `gemma4:12b` with the default using the probe scripts. The default
+      now raises false secret alarms on unrelated questions (5 of 7 probes on
+      `main`, 2026-12-28)
 
 ## Left out
 

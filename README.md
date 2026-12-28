@@ -282,12 +282,13 @@ uv run npc run campaigns/mygame
 | `/status` | current state, model, session number |
 | `/end` | summarize the session into the logbook and exit |
 | `/quit` | exit without saving a summary |
+| Ctrl-C / Ctrl-D | exit, after asking whether to save the summary |
 
 Ending with `/end` is what gives the NPC memory: the LLM distills the session's
 transcript into a dated logbook entry (location, the NPC's attitude, highlights,
 open threads), and the most recent entries are fed back to it next session. The
-logbook also auto-checkpoints every 20 player turns, so a crash costs you
-nothing.
+logbook also auto-checkpoints every 20 player turns, so a crash costs the NPC
+at most the last few exchanges — and those are still in `sessions/`.
 
 Prefer tapping to holding? Set `mode = "tap"` under `[hotkey]` in
 `config.toml`: tap once to start talking and a pause (1.2 s of silence by
