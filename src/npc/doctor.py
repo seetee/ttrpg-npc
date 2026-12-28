@@ -4,6 +4,9 @@ and refuses to start only on hard failures (Ollama + model)."""
 
 from __future__ import annotations
 
+import os
+import re
+import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -149,7 +152,29 @@ def run_checks(config: Config, deep: bool = False) -> list[CheckResult]:
             fix="sudo usermod -aG input $USER   # then log out and back in",
         ))
 
+    if deep and (version := obs_version()):
+        checks.append(CheckResult(
+            "OBS", version[0] >= OBS_NEEDED, detail=".".join(map(str, version)),
+            fix=f"the overlay needs OBS {OBS_NEEDED} or newer; export your scene "
+                "collection, then: flatpak install flathub com.obsproject.Studio"))
     return checks
+
+
+OBS_NEEDED = 31  # its browser is Chromium 127; the one in OBS 30 lacks CSS nesting
+
+
+def obs_version() -> tuple[int, ...] | None:
+    """The newest OBS installed, as a Flatpak or a package; None without one."""
+    found = []
+    for command in (["flatpak", "info", "com.obsproject.Studio"], ["obs", "--version"]):
+        try:
+            out = subprocess.run(command, capture_output=True, text=True, timeout=10,
+                                 env={**os.environ, "LC_ALL": "C"}).stdout
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if match := re.search(r"(?:Version:|OBS Studio -)\s*(\d+(?:\.\d+)*)", out):
+            found.append(tuple(int(n) for n in match[1].split(".")))
+    return max(found, default=None)
 
 
 def microphone_check(config: Config, sd) -> CheckResult:

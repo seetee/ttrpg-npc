@@ -163,6 +163,15 @@ footer {
   #link { color: var(--alert); }
 }
 
+/* On the TV (/?tv, the link for OBS): text for reading from the sofa, and the
+   plate gets out of the way of the map between scenes. A tablet or a browser
+   window keeps the last lines, so nobody has to read against the clock. */
+:root[data-tv] {
+  body { font-size: 2.7vw; }
+  main { max-inline-size: none; transition: opacity 0.8s; }
+  main[data-quiet] { opacity: 0; }
+}
+
 /* read by screen readers, invisible on the overlay */
 .announce {
   position: absolute;
@@ -181,6 +190,7 @@ footer {
   main::before,
   header #state,
   main[data-streaming] dl #reply::after { animation: none; }
+  :root[data-tv] main { transition: none; }
 }
 </style>
 </head>
@@ -225,6 +235,19 @@ let streamed = "";
 let state = "idle";
 let pondering = false;  // hesitate-mode secret awaiting the GM (content-free)
 
+const QUIET_MS = 8000;
+const tv = new URLSearchParams(location.search).has("tv");
+document.documentElement.toggleAttribute("data-tv", tv);
+let quiet;
+function wake() {
+  if (!tv) return;
+  clearTimeout(quiet);
+  delete plate.dataset.quiet;
+  if (state === "idle" && !pondering) {
+    quiet = setTimeout(() => { plate.dataset.quiet = ""; }, QUIET_MS);
+  }
+}
+
 function renderState() {
   // pondering fills the quiet while the GM decides; live states outrank it
   const shown = (pondering && state === "idle") ? "pondering" : state;
@@ -232,6 +255,7 @@ function renderState() {
   el("state").textContent = shown === "pondering" ? "◔ PONDERING…"
                                                   : (STATES[state] ?? state);
   el("status-text").textContent = PLAIN[shown] ?? "";
+  wake();
 }
 
 function handle(event) {
@@ -293,11 +317,17 @@ function connect() {
   };
   ws.onmessage = m => { try { handle(JSON.parse(m.data)); } catch (e) {} };
   ws.onclose = () => {
+    if (!retry) {                          // npc may have quit mid-sentence
+      state = "idle";
+      pondering = false;
+      renderState();
+    }
     el("link").hidden = false;
     el("status-text").textContent = "Connection lost, trying again";
     setTimeout(connect, Math.min(1000 * 2 ** retry++, 10000));
   };
 }
+wake();
 connect();
 </script>
 </body>

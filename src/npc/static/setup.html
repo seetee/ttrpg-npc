@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Set up npc</title>
+<style>
+:root { color-scheme: light dark; }
+body {
+  max-inline-size: 40rem;
+  margin-inline: auto;
+  padding: 1.5rem;
+  font: 1.125rem/1.6 system-ui, sans-serif;
+}
+code { overflow-wrap: anywhere; }
+.drag {
+  display: inline-block;
+  padding: 0.75em 1.25em;
+  border: 2px solid;
+  border-radius: 0.5em;
+  font-weight: 600;
+}
+:focus-visible { outline: 3px solid; outline-offset: 3px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Set up npc</h1>
+  <p>You do this once. Keep npc running meanwhile.</p>
+  <h2>The TV, through OBS</h2>
+  <!-- obs -->
+  <p>The overlay fades away after 8 quiet seconds, and returns when someone talks.</p>
+  <h2>Stream Deck</h2>
+  <ol>
+    <li>Install the <strong>Requests</strong> plugin from the store in StreamController.</li>
+    <li>Run <code>npc deck</code> in a terminal.</li>
+    <li>Choose the page <strong>NPC</strong> in StreamController.</li>
+  </ol>
+  <p>Error signs on the keys mean that npc is not running.</p>
+</main>
+</body>
+</html>

@@ -47,7 +47,43 @@ model leaked a secret.
 The default stays `qwen2.5:7b-instruct`, because it fits 8 GB cards. The README
 recommends `gemma4:12b` from 12 GB.
 
+## 1.3.0 — hands on the deck
+
+From the UX plan on 2026-12-28. The game master looks at the players, not at a
+terminal: press, talk, listen.
+
+- [x] `is_loopback` accepts only real loopback addresses
+- [x] Tap-to-talk notices the end of speech while music plays (Silero)
+- [x] Moods: friendlier, colder, frightened, and wrap it up for one reply
+- [x] Local control API on `127.0.0.1:8766`, for buttons and scripts
+- [x] `npc deck` writes a ready StreamController page
+- [x] The overlay fades between scenes on the TV; one link to drag into OBS
+- [x] `npc doctor` warns about an OBS that is too old for the overlay
+
+Done when you can start, switch NPC, talk and answer a secret request with one
+press each, without typing, while music plays. Still to do by hand: the page on a
+real Stream Deck, and the link in a current OBS.
+
+## 1.4.0 — a terminal that explains itself, and NPCs from one sentence
+
+- [ ] The prompt and a status bar say what typing does and what waits for you
+- [ ] F2, F3 and F4 answer a secret request; Tab completes commands and names
+- [ ] `/reveal` alone approves, `/refuse` denies; `/yes` and `/no` keep working
+- [ ] `npc` alone opens the last campaign
+- [ ] `npc new "<one sentence>"` drafts a short character card to edit
+- [ ] The card replaces the sheet template; old sheets work unchanged
+- [ ] `npc init` suggests a model that fits the graphics card
+- [ ] `scripts/compare_models.py`, with a blind test
+
+## 1.5.0 — the web panel
+
+- [ ] One page with the same buttons, the full hint and a card editor, as a PWA
+
 ## Left out
+
+An OBS dock (not possible on Wayland), our own StreamController plugin, music and
+sound effects, spoken fillers, and a tablet panel for the game master (it shows
+secrets, so it needs pairing first).
 
 Retrieval for large lore, agent frameworks, a new TTS engine, and dependency
 upgrades (their own round of testing).

@@ -18,6 +18,7 @@ stop() is a silent no-op — the session must never die because of the overlay.
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import threading
 from dataclasses import asdict
@@ -39,7 +40,10 @@ def event_to_json(event: Event) -> str:
 
 def is_loopback(listen: str) -> bool:
     host = listen.strip().lower()
-    return host in ("localhost", "::1") or host.startswith("127.")
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:  # a name; "127.evil.example" must not pass
+        return host == "localhost"
 
 
 def origin_allowed(origin: str | None, host: str, listen: str) -> bool:

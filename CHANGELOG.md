@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-12-28
+
+### Added
+
+- `npc deck` writes a ready Stream Deck page for StreamController: talk, stop,
+  next NPC, moods, and the answer to a secret request, one press each.
+- A local control API on `http://127.0.0.1:8766` for buttons and scripts. Only
+  this computer can reach it, and websites are refused.
+- `/mood friendlier`, `colder` or `frightened`, one at a time, and
+  `/mood wrap-up` to end the conversation with the next reply.
+- A setup page with one link to drag into OBS. In OBS the overlay has larger
+  text and fades away after 8 quiet seconds.
+- `npc doctor` warns when OBS is too old for the overlay.
+
+### Fixed
+
+- Tap-to-talk never sent anything while music was playing. It now recognises
+  speech instead of waiting for silence.
+- A website with a name such as `127.evil.example` could pass as this computer
+  and read the overlay's events.
+
 ## [1.2.0] — 2026-12-28
 
 ### Added

@@ -43,6 +43,20 @@ Rules:
 """
 
 
+# One press at the table; a new mood replaces the old one. Sent as a GM note
+# after the player's line: in the system prompt, neither model acted on it.
+MOODS = {
+    "friendlier": "Say it warmly: the character likes this player, uses kind "
+                  "words and is happy to help.",
+    "colder": "Say it coldly: the character distrusts this player, gives short, "
+              "curt answers and offers no help.",
+    "frightened": "Say it in fear: the character is scared right now, stammers, "
+                  "worries about who is listening and wants to get away.",
+}
+WRAP_UP = ("End this conversation now: answer in one short sentence, give a "
+           "reason to go that fits the character, and say goodbye.")
+
+
 def build_system_prompt(
     character: str,
     adventure: str,

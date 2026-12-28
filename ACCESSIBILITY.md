@@ -12,7 +12,8 @@ of conformance. No full audit has been made.
 ## What works today
 
 - **Without holding a key:** `mode = "tap"` under `[hotkey]` records from one
-  tap and stops at silence. Any USB button or foot pedal can be the key.
+  tap and stops when you stop talking, also with music on. Any USB button or
+  foot pedal can be the key, and a Stream Deck needs one press per action.
 - **Without speaking:** `/say <text>` is a typed player line. It gets the same
   answer as a spoken one and is shown on the overlay.
 - **Without hearing:** the overlay shows the player's line and the reply as
@@ -25,6 +26,8 @@ of conformance. No full audit has been made.
   plain text.
 - **With reduced motion:** the overlay's animations stop when the system asks
   for less motion.
+- **Without reading against the clock:** only the TV view (`/?tv`) fades, 8 seconds
+  after the last word. The same page in a browser or on a tablet keeps the text.
 
 ## Supported environments
 
@@ -42,6 +45,8 @@ of conformance. No full audit has been made.
 - The NPC always speaks and writes English.
 - The terminal prints a reply when it has been spoken, not while it is spoken.
   The overlay shows it as it comes.
+- The Stream Deck page has no icons, only short text on small keys. It has not
+  been tested on a real device yet.
 
 ## Report a barrier
 

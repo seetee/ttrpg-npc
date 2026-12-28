@@ -141,7 +141,7 @@ def test_is_loopback_truth_table():
 
     for host in ("127.0.0.1", "127.0.0.53", "localhost", "LOCALHOST", "::1"):
         assert is_loopback(host), host
-    for host in ("0.0.0.0", "192.168.1.23", "10.0.0.5", "::"):
+    for host in ("127.evil.example", "0.0.0.0", "192.168.1.23", "10.0.0.5", "::"):
         assert not is_loopback(host), host
 
 

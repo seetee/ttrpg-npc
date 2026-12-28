@@ -19,7 +19,7 @@
   the prompt plus quoted-dialogue extraction in the sanitizer
   (`scripts/probe_narration.py` re-checks any prompt/model change).
 - **Tap-to-talk with voice-activity detection** ✓ — `[hotkey] mode = "tap"`:
-  press once, trailing silence ends the recording (energy-based `VadRecorder`).
+  press once, trailing silence ends the recording.
 - **OBS / table overlay** ✓ — `[overlay]` config or `npc run --overlay`: a
   localhost WebSocket broadcasting the event stream plus a bundled HTML page.
 - **`npc doctor --fix`** ✓ — interactive Ollama model pull and Piper voice
@@ -62,10 +62,13 @@
 - **Nothing lost, nothing leaked** ✓, **fast and accessible** ✓, **better
   hearing and feel** ✓ — see `PLAN.md` and `CHANGELOG.md`.
 
+### v1.3.0
+
+- **Hands on the deck** ✓ — Stream Deck, moods, OBS in one drag; see `PLAN.md`,
+  which also holds the plans for 1.4.0 and 1.5.0.
+
 ## Possible future work
 
-- **Silero VAD upgrade** — drop-in replacement for the energy VAD inside
-  `VadRecorder` if rooms prove too noisy for a dBFS threshold.
 - **Streaming peek-ahead narration filter** — only if the probe starts showing
   quoteless leading narration again (prompt currently holds it at ~1 in 7,
   all quote-marked and caught by the sanitizer).
