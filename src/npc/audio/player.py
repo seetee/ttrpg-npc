@@ -6,8 +6,8 @@ invalid pointer" — seen in a real table-session core dump), and
 sounddevice's play() convenience function closes and reopens a stream on
 every call, which in the streaming pipeline meant several closes per reply.
 Opening the PCM once and closing it only at process exit removes that
-exposure. stop() only sets a flag; every PortAudio call stays on the
-writing thread.
+exposure. stop() only sets a flag; every PortAudio call happens in play(),
+one thread at a time.
 """
 
 from __future__ import annotations
@@ -28,17 +28,26 @@ class AudioPlayer:
         self._stream = None
         self._rate: int | None = None
         self._abort = threading.Event()
+        self._lock = threading.Lock()  # sound cues play from other threads
+
+    @property
+    def rate(self) -> int:
+        """The open stream's rate. Playing at it avoids a close and reopen."""
+        return self._rate or 22_050
 
     def play(self, samples: np.ndarray, sample_rate: int) -> None:
         """Blocks until playback finishes or stop() is called."""
-        self._abort.clear()
-        try:
-            self._play(samples, sample_rate)
-        except Exception as e:
-            # drop the dead stream WITHOUT closing it: close is the call that
-            # can abort the whole process (see the module docstring)
-            self._stream = None
-            raise PlaybackError(f"cannot play audio: {e}") from e
+        with self._lock:
+            # inside the lock: a cue must not clear a barge-in that the
+            # interrupted reply has not noticed yet
+            self._abort.clear()
+            try:
+                self._play(samples, sample_rate)
+            except Exception as e:
+                # drop the dead stream WITHOUT closing it: close is the call
+                # that can abort the whole process (see the module docstring)
+                self._stream = None
+                raise PlaybackError(f"cannot play audio: {e}") from e
 
     def _play(self, samples: np.ndarray, sample_rate: int) -> None:
         import sounddevice as sd

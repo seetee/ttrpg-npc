@@ -221,6 +221,7 @@ def cmd_say(args) -> int:
 
 def cmd_run(args) -> int:
     from .app import NPCApp
+    from .audio.cues import play_cue
     from .doctor import print_report, run_checks
     from .events import NpcSwitched, TurnCompleted, format_timings, print_event
     from .llm import make_llm_client
@@ -270,14 +271,16 @@ def cmd_run(args) -> int:
     else:
         print("! voice input disabled this session (see FAILs above); /say still works")
 
-    speaker = make_speaker = None
-    if "Piper voice" not in failed_soft and "Audio output" not in failed_soft:
+    speaker = make_speaker = player = None
+    if "Audio output" not in failed_soft:
         from .audio.player import AudioPlayer
+
+        # ONE AudioPlayer for every voice and cue: its persistent output stream
+        # is what keeps the ALSA PipeWire plugin's close bug out of sessions
+        player = AudioPlayer()
+    if player is not None and "Piper voice" not in failed_soft:
         from .tts import PiperSpeaker
 
-        # ONE AudioPlayer for every voice: its persistent output stream is
-        # what keeps the ALSA PipeWire plugin's close bug out of sessions
-        player = AudioPlayer()
         speaker = PiperSpeaker(config.tts.voice_path, player=player)
 
         def make_speaker(voice_path, _player=player):
@@ -290,6 +293,11 @@ def cmd_run(args) -> int:
 
     def on_event(event):
         print_event(event)
+        broadcast(event)
+        if config.audio.cues and player is not None:
+            play_cue(player, event)  # last: it blocks for a moment and may fail
+
+    def broadcast(event):
         if args.timings and isinstance(event, TurnCompleted):
             print(format_timings(event))
         if overlay is None or type(event).dm_only:

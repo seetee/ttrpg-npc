@@ -19,6 +19,8 @@ of conformance. No full audit has been made.
   text, live. The terminal prints both.
 - **Without seeing the overlay:** each finished line is announced once to
   screen readers, and so are "Listening" and "Thinking".
+- **Without watching the terminal:** `cues = true` under `[audio]` plays short
+  tones for listening, heard you and try again.
 - **Without colour:** every state has a word, and every terminal message is
   plain text.
 - **With reduced motion:** the overlay's animations stop when the system asks
