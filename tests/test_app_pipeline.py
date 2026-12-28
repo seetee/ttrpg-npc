@@ -34,7 +34,7 @@ class FakeLLM:
         self.calls.append((system, messages))
         return self.replies.pop(0) if self.replies else self.reply
 
-    def summarize_session(self, transcript, logbook_tail):
+    def summarize_session(self, transcript, logbook_tail, so_far=""):
         self.summarize_calls.append((transcript, logbook_tail))
         return f"**Location:** the docks\n(summary of {len(transcript)} chars)"
 

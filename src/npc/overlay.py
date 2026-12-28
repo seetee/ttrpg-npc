@@ -23,6 +23,7 @@ import threading
 from dataclasses import asdict
 from http import HTTPStatus
 from importlib import resources
+from urllib.parse import urlsplit
 
 from .events import Event
 
@@ -34,6 +35,23 @@ def event_to_json(event: Event) -> str:
     (websocket text frames are UTF-8 by spec)."""
     return json.dumps({"type": type(event).__name__, **asdict(event)},
                       default=str, ensure_ascii=False)
+
+
+def is_loopback(listen: str) -> bool:
+    host = listen.strip().lower()
+    return host in ("localhost", "::1") or host.startswith("127.")
+
+
+def origin_allowed(origin: str | None, host: str, listen: str) -> bool:
+    """Browsers let ANY website open a WebSocket to this machine, so only the
+    page we served may connect. Programs that are not browsers send no Origin.
+    On loopback the Host must be loopback too, or a site whose name resolves to
+    127.0.0.1 would count as "the page we served"."""
+    if origin is None:
+        return True
+    if is_loopback(listen) and not is_loopback(urlsplit(f"//{host}").hostname or ""):
+        return False
+    return urlsplit(origin).netloc == host
 
 
 class OverlayServer:
@@ -117,6 +135,10 @@ class OverlayServer:
 
     def _process_request(self, connection, request):
         if request.path == "/ws":
+            if not origin_allowed(request.headers.get("Origin"),
+                                  request.headers.get("Host", ""), self.listen):
+                return connection.respond(HTTPStatus.FORBIDDEN,
+                                          "this page may not read the overlay\n")
             return None  # proceed with the WebSocket handshake
         page = (resources.files("npc") / "static" / "overlay.html").read_text("utf-8")
         response = connection.respond(HTTPStatus.OK, page)

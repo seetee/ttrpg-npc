@@ -14,8 +14,9 @@ from collections import deque
 from collections.abc import Callable
 from datetime import date
 
+from .audio.player import PlaybackError
 from .audio.recorder import AudioClip
-from .config import Config
+from .config import Config, ConfigError, read_text
 from .events import (
     Busy,
     ConfigReloaded,
@@ -46,8 +47,14 @@ from .events import (
     VoiceUnavailable,
     print_event,
 )
-from .llm import StreamingNotSupported
-from .roster import CharacterSlot, discover_character_files, load_slot, render_turns
+from .llm import SUMMARIZER_SYSTEM, StreamingNotSupported
+from .roster import (
+    CharacterSlot,
+    discover_character_files,
+    load_slot,
+    next_chunk,
+    render_turns,
+)
 from .session.logbook import Transcript
 from .session.lore import estimate_tokens, suggest_num_ctx
 from .session.prompt import (
@@ -60,6 +67,8 @@ from .session.secrets import (
     FALLBACK_STALL,
     MarkerScrubber,
     Secret,
+    SecretsError,
+    SecretsSheet,
     delivery_instruction,
     deny_note,
     find_markers,
@@ -194,7 +203,7 @@ class NPCApp:
             self.active = next(iter(self.roster.values()))
             self.speaker = self._speaker_for(self.active)
         if self.config.adventure_file.exists():
-            self.adventure = self.config.adventure_file.read_text(encoding="utf-8")
+            self.adventure = read_text(self.config.adventure_file)
 
     def _reload_config(self) -> None:
         """Re-read config.toml mid-session. The LLM model applies immediately
@@ -235,7 +244,12 @@ class NPCApp:
                                         name="npc-worker")
         self._worker.start()
 
-    def shutdown(self, summarize: bool) -> None:
+    @property
+    def has_unsaved_turns(self) -> bool:
+        return any(s.dirty and s.player_turns > 0 for s in self.roster.values())
+
+    def shutdown(self, summarize: bool) -> bool:
+        """Returns False when the summary failed; calling again retries it."""
         self._queue.put(None)
         if self._worker is not None:
             self._worker.join(timeout=120)
@@ -244,14 +258,14 @@ class NPCApp:
                 # logbook from this thread while the worker might
                 self._emit(ErrorOccurred(
                     "a turn is still running; skipping the final summary — "
-                    "run /save next session or edit logbook.md by hand"))
-                return
+                    "the transcript is safe in sessions/"))
+                return not summarize
         if summarize:
             if any(slot.player_turns > 0 for slot in self.roster.values()):
                 self._emit(SessionEnding())
-                self._write_logbook_entries("end")
-            else:
-                self._emit(Info("[nothing happened this session — logbook unchanged]"))
+                return self._write_logbook_entries("end")
+            self._emit(Info("[nothing happened this session — logbook unchanged]"))
+        return True
 
     # ---------- events & state ----------
 
@@ -352,12 +366,16 @@ class NPCApp:
             case "/npc":
                 self._cmd_npc(arg)
             case "/yes" | "/no":
-                if not self.active.pending_secret:
+                # the slot and id travel along: a queued /npc must not turn
+                # this into a decision about somebody else's secret
+                slot = self.active
+                if not slot.pending_secret:
                     self._emit(SecretNote("[no secret is awaiting a decision]"))
                 else:
-                    self._queue.put(("secret", (cmd == "/yes", arg)))
+                    self._queue.put(("secret", (slot, slot.pending_secret,
+                                                cmd == "/yes", arg)))
             case "/later":
-                self._queue.put(("later", None))
+                self._queue.put(("later", (self.active, self.active.pending_secret)))
             case "/reveal":
                 self._cmd_reveal(arg)
             case "/secrets":
@@ -365,11 +383,11 @@ class NPCApp:
             case "/save":
                 self._queue.put(("save", None))
             case "/reload":
-                self._load_roster()
                 try:
+                    self._load_roster()
                     self._reload_config()
                 except Exception as e:
-                    self._emit(ErrorOccurred(f"config.toml not reloaded: {e}"))
+                    self._emit(ErrorOccurred(f"not reloaded, keeping what was loaded before: {e}"))
             case "/status":
                 totals = self._turn_totals
                 self._emit(StatusReport(
@@ -417,12 +435,11 @@ class NPCApp:
                 elif kind == "secret":
                     self._resolve_secret(*payload)
                 elif kind == "later":
-                    self._dismiss_secret()
+                    self._dismiss_secret(*payload)
                 elif kind == "unlock":
-                    self._unlock_secret(payload)
+                    self._unlock_secret(*payload)
                 elif kind == "save":
-                    if any(s.dirty and s.player_turns > 0
-                           for s in self.roster.values()):
+                    if self.has_unsaved_turns:
                         self._write_logbook_entries("save")
                     else:
                         self._emit(Info("[nothing to save yet]"))
@@ -554,17 +571,23 @@ class NPCApp:
                     self._emit(Info("[reply still not in English — shown, not spoken]"))
                 elif self._set_state_if({State.PROCESSING}, State.SPEAKING):
                     t = time.perf_counter()
-                    self.speaker.say(reply)
+                    self._speak(reply)
                     timings["speak"] = time.perf_counter() - t
         else:
             reply, cancelled, marker_ids = result
             requested = self._handle_markers(slot, marker_ids, player_line)
             if not reply and requested and not cancelled:
                 reply = FALLBACK_STALL  # marker-only reply: never dead air
-                self.speaker.say(reply)
+                self._speak(reply)
             if reply:  # "" = barged in before any audio
                 self._record_npc_reply(slot, reply)
         return requested
+
+    def _speak(self, text: str) -> None:
+        try:
+            self.speaker.say(text)
+        except PlaybackError as e:  # the turn still counts: text is recorded
+            self._emit(ErrorOccurred(f"{e} — the reply is shown, not spoken"))
 
     def _can_stream(self) -> bool:
         return (self.config.llm.stream
@@ -604,7 +627,7 @@ class NPCApp:
             spoken_any = False
             for sentence in iter_sentences(chunks()):
                 marker_ids.extend(find_markers(sentence))
-                cleaned = strip_decoration(sentence, self.npc_name)
+                cleaned = strip_decoration(strip_markers(sentence), self.npc_name)
                 if not cleaned:  # a pure stage direction is never spoken
                     continue
                 if looks_foreign(cleaned):
@@ -621,6 +644,9 @@ class NPCApp:
         except (StreamingNotSupported, _NotEnglish):
             self._set_state_if({State.SPEAKING}, State.PROCESSING)
             return None
+        except PlaybackError as e:
+            self._emit(ErrorOccurred(f"{e} — the reply is shown, not spoken"))
+            cancelled = False
         timings["speak"] = time.perf_counter() - t_speak
         if cancelled:
             return " ".join(spoken), True, marker_ids
@@ -633,12 +659,13 @@ class NPCApp:
         self.transcript.append_turn(slot.name, reply)
         self._emit(NpcReplied(slot.name, reply))
 
-    def _add_ooc(self, text: str, emit: bool = True) -> None:
+    def _add_ooc(self, text: str, emit: bool = True,
+                 slot: CharacterSlot | None = None) -> None:
         """Worker handler for bare typed lines: a standing GM note for
         whichever NPC is active when it is processed. Secret-flow notes pass
         emit=False — GmNoteAdded reaches the overlay, and secret ids/hints
         must never ride the table-facing stream."""
-        slot = self.active
+        slot = slot or self.active
         slot.ooc_notes.append(text)
         slot.history.add_ooc(text)
         slot.turns.append(("GM", text))
@@ -684,7 +711,7 @@ class NPCApp:
         elif secret.revealed:
             self._emit(SecretNote(f"[({secret_id}) is already revealed]"))
         else:
-            self._queue.put(("unlock", secret_id))
+            self._queue.put(("unlock", (slot, secret_id)))
 
     def _cmd_secrets(self) -> None:
         slot = self.active
@@ -705,12 +732,15 @@ class NPCApp:
             lines.append(f"{mark} — ({s.id}) {s.hint}")
         self._emit(SecretList(slot.name, tuple(lines)))
 
-    def _resolve_secret(self, approved: bool, note: str) -> None:
-        """Worker: settle the pending request (/yes or /no)."""
-        slot = self.active
-        secret_id = slot.pending_secret
-        secret = slot.secrets.get(secret_id) if secret_id else None
-        if secret is None:  # raced a /reload or the queue; nothing to settle
+    def _resolve_secret(self, slot: CharacterSlot, secret_id: str,
+                        approved: bool, note: str) -> None:
+        """Worker: settle the request that was pending when the GM typed
+        /yes or /no."""
+        if slot.pending_secret != secret_id:  # already settled (typed twice)
+            self._emit(SecretNote(f"[({secret_id}) is already decided]"))
+            return
+        secret = slot.secrets.get(secret_id)
+        if secret is None:  # a /reload removed it; nothing to settle
             slot.pending_secret = None
             self._emit(SecretNote("[no secret is awaiting a decision]"))
             return
@@ -719,20 +749,21 @@ class NPCApp:
             self._emit(SecretPondering(slot.name, active=False))
         if not approved:
             slot.denied_secrets.add(secret.id)
-            self._add_ooc(deny_note(secret, note), emit=False)
+            self._add_ooc(deny_note(secret, note), emit=False, slot=slot)
             self._emit(SecretResolved(slot.name, secret.id, False, note))
             return
         self._mark_revealed(slot, secret)
         self._emit(SecretResolved(slot.name, secret.id, True, note))
-        self._deliver_secret(slot, secret, note)
+        if slot is self.active:
+            self._deliver_secret(slot, secret, note)
+        else:  # someone else has the floor (and the voice) now
+            self._note_unlocked(slot, secret, note)
 
-    def _dismiss_secret(self) -> None:
+    def _dismiss_secret(self, slot: CharacterSlot, secret_id: str | None) -> None:
         """Worker: /later — clear the pending request WITHOUT denying, e.g.
         for a spurious marker on an unrelated line. The secret stays locked
         and listed, so the NPC may raise it again."""
-        slot = self.active
-        secret_id = slot.pending_secret
-        if not secret_id:
+        if not secret_id or slot.pending_secret != secret_id:
             self._emit(SecretNote("[no secret is awaiting a decision]"))
             return
         slot.pending_secret = None
@@ -742,10 +773,9 @@ class NPCApp:
         self._emit(SecretNote(
             f"[dismissed — ({secret_id}) stays locked and may come up again]"))
 
-    def _unlock_secret(self, secret_id: str) -> None:
+    def _unlock_secret(self, slot: CharacterSlot, secret_id: str) -> None:
         """Worker: /reveal — unlock proactively, no immediate speech; the NPC
         volunteers it at the next natural moment instead."""
-        slot = self.active
         secret = slot.secrets.get(secret_id)
         if secret is None or secret.revealed:
             self._emit(SecretNote(f"[({secret_id}) not unlockable — /secrets lists them]"))
@@ -756,21 +786,41 @@ class NPCApp:
                 self._emit(SecretPondering(slot.name, active=False))
         slot.denied_secrets.discard(secret.id)
         self._mark_revealed(slot, secret)
+        self._note_unlocked(slot, secret)
+        self._emit(SecretResolved(slot.name, secret.id, True, ""))
+
+    def _note_unlocked(self, slot: CharacterSlot, secret: Secret,
+                       rider: str = "") -> None:
+        extra = f" GM adds: {rider}" if rider else ""
         self._add_ooc(
             f"The GM has unlocked the topic ({secret.id}) — your character "
             "now knows it fully (see 'Knowledge you may now share'); bring it "
-            "up at the next natural moment.", emit=False)
-        self._emit(SecretResolved(slot.name, secret.id, True, ""))
+            f"up at the next natural moment.{extra}", emit=False, slot=slot)
 
     def _mark_revealed(self, slot: CharacterSlot, secret: Secret) -> None:
         """Persist the reveal (atomic write-back) and put it on the record so
         the session summary knows what the players learned."""
         secret.revealed = f"session {self.session_no}"
         if slot.secrets_path is not None:
-            slot.secrets.save(slot.secrets_path)
+            self._write_back_reveal(slot.secrets_path, secret)
         slot.turns.append(("GM", f"revealed the secret ({secret.id}): {secret.hint}"))
         slot.dirty = True
         self.transcript.append_turn("GM", f"[revealed secret ({secret.id}): {secret.hint}]")
+
+    def _write_back_reveal(self, path, secret: Secret) -> None:
+        """Mark the secret in the file AS IT IS NOW — the GM may have edited
+        it since it was loaded, and those edits must survive."""
+        try:
+            sheet = SecretsSheet.load(path)
+            entry = sheet.get(secret.id)
+            if entry is None:
+                raise SecretsError(f"it no longer contains '{secret.id}'")
+            entry.revealed = secret.revealed
+            sheet.save(path)
+        except (SecretsError, ConfigError, OSError) as e:
+            self._emit(SecretNote(
+                f"[({secret.id}) is revealed for now, but {path.name} was left "
+                f"untouched: {e}. Add 'revealed: {secret.revealed}' to it yourself]"))
 
     def _deliver_secret(self, slot: CharacterSlot, secret: Secret,
                         rider: str) -> None:
@@ -845,17 +895,43 @@ class NPCApp:
         self._speakers[voice] = speaker
         return speaker
 
-    def _write_logbook_entries(self, kind) -> None:
+    def _write_logbook_entries(self, kind) -> bool:
         """Summarize every NPC with unsummarized turns into THEIR OWN logbook
         (strict per-NPC memory) — each from their own turn buffer, so an NPC
-        never learns what players told someone else."""
+        never learns what players told someone else. One NPC's failure never
+        costs another its summary. Returns False if any failed."""
+        ok = True
         for slot in self.roster.values():
             if slot.player_turns == 0 or not slot.dirty:
                 continue
-            body = self.llm.summarize_session(
-                render_turns(slot.turns),
-                slot.logbook.tail(self.config.logbook_sessions_in_prompt),
-            )
-            slot.logbook.upsert_entry(self.session_no, date.today().isoformat(), body)
+            try:
+                self._summarize_slot(slot)
+            except Exception as e:
+                ok = False
+                self._emit(ErrorOccurred(f"no summary written for {slot.name}: {e}"))
+                continue
             slot.dirty = False
             self._emit(LogbookWritten(str(slot.logbook.path), kind))
+        return ok
+
+    def _summarize_slot(self, slot: CharacterSlot) -> None:
+        """Fold the new turns into this session's logbook entry, in pieces
+        that fit the context window: the server silently drops whatever does
+        not fit, and the NPC would forget the evening. Turns leave the buffer
+        only once they are on disk, so a failure can be retried."""
+        # 3 chars/token, not estimate_tokens' 4: Swedish runs denser
+        window = (self.config.llm.num_ctx or 4096) * 3
+        background = slot.logbook.tail(self.config.logbook_sessions_in_prompt,
+                                       before=self.session_no)[-window // 6:]
+        while slot.turns:
+            so_far = slot.logbook.entry(self.session_no)
+            room = (window - len(SUMMARIZER_SYSTEM) - len(background)
+                    - len(so_far) - 3000)  # the updated summary itself
+            room = max(room, window // 6)
+            count = next_chunk(slot.turns, room)
+            # shortcut: one turn longer than the room is cut short; split it if
+            # anyone ever talks for five minutes without letting go of the key
+            text = render_turns(slot.turns[:count])[:room]
+            body = self.llm.summarize_session(text, background, so_far)
+            slot.logbook.upsert_entry(self.session_no, date.today().isoformat(), body)
+            del slot.turns[:count]

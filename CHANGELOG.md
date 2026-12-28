@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.2] — 2026-12-28
+
+### Fixed
+
+- Long sessions are summarized completely. The transcript used to be sent in
+  one piece, Ollama silently dropped what did not fit the context window, and
+  the logbook lost most of the evening. New turns are now folded into the
+  summary in pieces that fit.
+- Approving a secret no longer overwrites edits made to `secrets.md` since it
+  was loaded. A file that cannot be parsed is left untouched.
+- Losing the audio device during a long reply no longer hangs the NPC. The
+  reply is shown and recorded, and the next one opens the device again.
+- `/reload` with a broken or non-UTF-8 file keeps the loaded text instead of
+  ending the session, and `/end` offers to retry a failed summary.
+- `/yes`, `/no` and `/later` always decide the secret they were typed for, even
+  with an `/npc` switch still in the queue.
+
+### Changed
+
+- Ctrl-C and Ctrl-D ask whether to save the session summary before leaving.
+
+### Security
+
+- The overlay refuses connections from other websites. Any page open in a
+  browser on the same machine could read the events, GM notes included.
+- `[CHECK:id]` markers with a missing or wrong bracket are no longer spoken or
+  shown on the overlay, where they revealed the secret's id.
+
 ## [1.0.1] — 2026-11-11
 
 ### Changed

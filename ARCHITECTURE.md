@@ -52,6 +52,8 @@ as JSON. Two class-level flags form the exposure contract:
 - `table_safe` — the only events broadcast when the overlay listens on the
   LAN; GM notes, status, and errors are neither and stay home.
 
+Browser pages from any other origin are refused at the WebSocket handshake.
+
 ## The campaign directory
 
 A campaign is a folder of plain markdown — the whole "database":
