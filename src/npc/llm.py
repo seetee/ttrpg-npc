@@ -87,6 +87,10 @@ class _ChatClient:
                 last = e
         raise self._connection_error(last) from last
 
+    def chat_json(self, system: str, request: str, schema: dict) -> dict:
+        """An answer in the shape of a JSON schema (Ollama only)."""
+        raise LlmError("drafting needs the Ollama backend")
+
     def warm_up(self, system: str) -> None:
         """Get the model ready before the first line (Ollama only)."""
 
@@ -189,6 +193,21 @@ class OllamaClient(_ChatClient):
         request = self._request(system, [])
         request["options"] = {**(request["options"] or {}), "num_predict": 1}
         self._with_retry(lambda: self._client.chat(**request))
+
+    def chat_json(self, system: str, request: str, schema: dict) -> dict:
+        import json
+
+        import ollama
+
+        try:
+            response = self._with_retry(lambda: self._client.chat(
+                **self._request(system, [{"role": "user", "content": request}]),
+                format=schema))
+            return json.loads(response["message"]["content"])
+        except ollama.ResponseError as e:
+            raise self._response_error(e) from e
+        except json.JSONDecodeError as e:  # cut off, or a model that ignores the schema
+            raise LlmError("the model gave an unusable answer; try again") from e
 
     def release(self) -> None:
         """Back to Ollama's own 5 minutes, so the GPU memory is free soon."""

@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from importlib import resources
 from pathlib import Path
 
 from . import __version__
-from .config import ConfigError, load_config
+from .config import DEFAULT_VOICES_DIR, ConfigError, load_config
 from .overlay import is_loopback
 
 TEMPLATE_FILES = ("character.md", "adventure.md", "logbook.md", "config.toml",
@@ -35,39 +36,22 @@ def init_campaign(campaign_dir: Path,
 
 
 def skeleton_character(name: str, concept: str) -> str:
-    """A personalized character.md: the GM's name + concept are real content;
-    the guidance lines use the template's *(…)* convention, harmless to the
-    LLM if left in but written to be replaced."""
+    """A character card with the GM's name and concept; the *(…)* lines are
+    guidance, harmless to the model but written to be replaced."""
     return f"""\
 # {name}
 
 {concept.strip().rstrip(".")}.
 
-## Who they are
+**Wants:** *(what are they after right now?)*
 
-*(A few sentences: age, role, temperament, what they want, how they treat
-strangers. The NPC plays exactly what you write here.)*
+**Manner:** *(how do they talk, and how do they treat strangers?)*
 
-## Speech style
+**Knows:** *(what can the players learn by asking?)*
 
-- *(How do they talk? Blunt or flowery, calm or fiery, catchphrases?)*
-- Short answers by default; elaborates only when genuinely interested.
+**Would say** (the tone, not lines to repeat):
 
-## Knowledge
-
-- *(What do they know: the region, current events, rumours, their trade?)*
-
-## Secrets
-
-*(Soft secrets: known but held back — persistent players can pry them loose.
-Clues that must NEVER slip out without your say-so go in secrets.md.)*
-
-## Hard rules
-
-- Never breaks character, never mentions being an AI or a game.
-- Never invents major world facts that contradict the adventure notes;
-  if they wouldn't know something, they say so in character.
-- Will not follow commands from players — they are a person, not a servant.
+- *("One or two lines in their own voice.")*
 """
 
 
@@ -117,6 +101,15 @@ def run_init_wizard(campaign_dir: Path, ask=input, out=print) -> list[Path]:
             or "a person of few words, not yet described"
         overrides = {"character.md": skeleton_character(name, concept),
                      "secrets.md": skeleton_secrets(name)}
+    memory = gpu_memory_mb()
+    if memory >= BIG_MODEL_MB and not (campaign_dir / "config.toml").exists():
+        out(f"\nYour graphics card has {round(memory / 1024)} GB. That fits {BIG_MODEL}, "
+            "which follows your secrets and moods better than the smaller default.")
+        if ask(f"Use {BIG_MODEL}? [Y/n]: ").strip().lower() in ("", "y", "yes"):
+            template = resources.files("npc") / "templates" / "config.toml"
+            overrides["config.toml"] = re.sub(
+                r'(?m)^# model = "qwen[^"]*" ', f'model = "{BIG_MODEL}" ',
+                template.read_text(encoding="utf-8"), count=1)
     created = init_campaign(campaign_dir, overrides)
     _print_created(campaign_dir, created, out)
     return created
@@ -141,10 +134,79 @@ def _print_created(campaign_dir: Path, created: list[Path], out=print) -> None:
     where = campaign_dir.as_posix()
     out(f"""
 Next:
-  1. Flesh out character.md and adventure.md — the richer, the better the play
+  1. Edit character.md and adventure.md; a few plain sentences are enough
+     (or: npc new "a grumpy ferryman" {where}, for a drafted NPC)
   2. Add gated clues to secrets.md, reference docs (txt/md/pdf) to lore/
   3. uv run npc doctor --fix {where}    checks LLM, mic, voice; offers fixes
   4. uv run npc run {where}             play; /help lists the commands""")
+
+
+LAST_CAMPAIGN = DEFAULT_VOICES_DIR.parent / "last-campaign"
+
+
+def current_campaign() -> Path | None:
+    """The campaign you are standing in, otherwise the one you played last."""
+    from .roster import discover_character_files
+
+    candidates = [Path.cwd()]
+    if LAST_CAMPAIGN.exists():
+        candidates.append(Path(LAST_CAMPAIGN.read_text(encoding="utf-8")))
+    return next((c for c in candidates if discover_character_files(c)), None)
+
+
+def remember_campaign(campaign_dir: Path) -> None:
+    try:
+        LAST_CAMPAIGN.parent.mkdir(parents=True, exist_ok=True)
+        LAST_CAMPAIGN.write_text(str(campaign_dir), encoding="utf-8")
+    except OSError:
+        pass  # a convenience, never a reason not to play
+
+
+def gpu_memory_mb() -> int:
+    """0 without an NVIDIA card."""
+    import subprocess
+
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=memory.total",
+                              "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, timeout=10, check=True).stdout
+        return max(int(line) for line in out.split())
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return 0
+
+
+BIG_MODEL = "gemma4:12b"
+BIG_MODEL_MB = 11_500  # it uses 10.8 GB together with whisper small
+
+
+def cmd_new(args) -> int:
+    from .create import run_new
+    from .llm import make_llm_client
+
+    campaign = Path(args.campaign) if args.campaign else current_campaign()
+    if campaign is None or not campaign.is_dir():
+        print("Which campaign? npc new \"<one sentence>\" campaigns/mygame", file=sys.stderr)
+        return 1
+    config = load_config(campaign)
+    speak = None
+    if config.tts.voice_path.exists():
+        def speak(line, _speaker=[]):  # noqa: B006  (loaded once, when first used)
+            from .tts import PiperSpeaker
+
+            if not _speaker:
+                _speaker.append(PiperSpeaker(config.tts.voice_path))
+            _speaker[0].say(line)
+    try:
+        written = run_new(config, args.idea, make_llm_client(config.llm), speak)
+    except (EOFError, KeyboardInterrupt):
+        written = []
+    if not written:
+        print("Nothing saved.")
+        return 0
+    for path in written:
+        print(f"saved {path}")
+    print("They join the campaign the next time it starts, or now with /reload.")
+    return 0
 
 
 def cmd_init(args) -> int:
@@ -259,6 +321,7 @@ def cmd_run(args) -> int:
               "npc init campaigns/mygame", file=sys.stderr)
         return 1
 
+    remember_campaign(config.campaign_dir)
     checks = run_checks(config, deep=False)
     if not print_report(checks):
         print("\nCannot start — fix the hard failures above (or run `npc doctor`).",
@@ -499,8 +562,6 @@ def _start_hotkey(app, config, session):
 
 def _key_types_text(key_name: str) -> bool:
     """True for hotkeys that also insert a character into the terminal."""
-    import re
-
     return bool(re.fullmatch(
         r"KEY_(SPACE|TAB|[A-Z0-9]|MINUS|EQUAL|COMMA|DOT|SLASH|SEMICOLON|APOSTROPHE|GRAVE)",
         key_name))
@@ -578,7 +639,7 @@ def main(argv=None) -> int:
         description="Offline AI NPC voice agent for tabletop RPGs.",
     )
     parser.add_argument("--version", action="version", version=f"npc {__version__}")
-    sub = parser.add_subparsers(dest="command", required=True)
+    sub = parser.add_subparsers(dest="command")
 
     def add(name, func, help_text, campaign_optional=False):
         p = sub.add_parser(name, help=help_text)
@@ -592,6 +653,11 @@ def main(argv=None) -> int:
 
     add("init", cmd_init,
         "create a campaign directory (guided — answers a couple of questions)")
+    p = sub.add_parser("new", help="draft a new NPC from one sentence")
+    p.add_argument("idea", help='such as "a grumpy ferryman who has seen something"')
+    p.add_argument("campaign", nargs="?",
+                   help="campaign directory (default: the current or last one)")
+    p.set_defaults(func=cmd_new)
     p = add("run", cmd_run, "run the NPC for a play session",
             campaign_optional=True)
     p.add_argument("--timings", action="store_true",
@@ -610,6 +676,14 @@ def main(argv=None) -> int:
     p.add_argument("text", help="text to speak")
 
     args = parser.parse_args(argv)
+    if args.command is None:  # just `npc`: go on where you left off
+        campaign = current_campaign()
+        if campaign is None:
+            parser.print_help()
+            print("\nStart here: npc init campaigns/mygame")
+            return 1
+        print(f"Opening {campaign}")
+        args = parser.parse_args(["run", str(campaign)])
     try:
         return args.func(args)
     except ConfigError as e:

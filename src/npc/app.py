@@ -8,6 +8,7 @@ All output happens as structured events (see events.py).
 from __future__ import annotations
 
 import queue
+import re
 import threading
 import time
 from collections import deque
@@ -965,6 +966,8 @@ class NPCApp:
         self.speaker = self._speaker_for(slot)
         self.active = slot
         self._emit(NpcSwitched(slot.name, slot.voice))
+        if looks := re.search(r"<!--\s*Looks:\s*(.*?)\s*-->", slot.character, re.DOTALL):
+            self._emit(Info(f"[looks: {looks[1]}]"))
         if slot.pending_secret:  # a decision is still owed for this NPC
             self._emit(SecretPending(slot.name, slot.pending_secret))
 

@@ -77,7 +77,7 @@ def test_skeleton_character_carries_name_and_concept():
     text = skeleton_character("Bro Ulv", "en tystlåten smed från norr")
     assert text.startswith("# Bro Ulv\n")
     assert "en tystlåten smed från norr." in text
-    assert "## Hard rules" in text
+    assert "**Wants:**" in text
 
 
 def app_for(campaign):
@@ -169,3 +169,41 @@ def test_version_flag(capsys):
         main(["--version"])
     assert exc.value.code == 0
     assert capsys.readouterr().out.strip() == f"npc {__version__}"
+
+
+# ---------- init suggests a model, npc remembers the campaign ----------
+
+def test_wizard_suggests_the_bigger_model_only_where_it_fits(tmp_path, monkeypatch):
+    from npc import cli
+
+    monkeypatch.setattr(cli, "gpu_memory_mb", lambda: 12288)
+    run_init_wizard(tmp_path / "big", ask=Script("", "y"), out=lambda s: None)
+    assert load_config(tmp_path / "big").llm.model == "gemma4:12b"
+    run_init_wizard(tmp_path / "no", ask=Script("", "n"), out=lambda s: None)
+    assert load_config(tmp_path / "no").llm.model == "qwen2.5:7b-instruct"
+
+    monkeypatch.setattr(cli, "gpu_memory_mb", lambda: 8192)
+    script = Script("")
+    run_init_wizard(tmp_path / "small", ask=script, out=lambda s: None)
+    assert len(script.prompts) == 1  # only the name
+    assert load_config(tmp_path / "small").llm.model == "qwen2.5:7b-instruct"
+
+
+def test_npc_alone_opens_this_campaign_or_the_last_one(campaign, tmp_path, monkeypatch, capsys):
+    from npc import cli
+
+    opened = []
+    monkeypatch.setattr(cli, "LAST_CAMPAIGN", tmp_path / "state" / "last-campaign")
+    monkeypatch.setattr(cli, "cmd_run", lambda args: opened.append(args.campaign) or 0)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    assert cli.main([]) == 1
+    assert "npc init" in capsys.readouterr().out
+
+    cli.remember_campaign(campaign)
+    assert cli.main([]) == 0
+    monkeypatch.chdir(campaign)
+    cli.remember_campaign(tmp_path / "deleted-since")
+    assert cli.main([]) == 0
+    assert opened == [str(campaign), str(campaign)]
