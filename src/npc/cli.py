@@ -9,6 +9,7 @@ from pathlib import Path
 
 from . import __version__
 from .config import ConfigError, load_config
+from .overlay import is_loopback
 
 TEMPLATE_FILES = ("character.md", "adventure.md", "logbook.md", "config.toml",
                   "secrets.md")
@@ -323,9 +324,22 @@ def cmd_run(args) -> int:
     return 0
 
 
-def is_loopback(listen: str) -> bool:
-    host = listen.strip().lower()
-    return host in ("localhost", "::1") or host.startswith("127.")
+def end_session(app, action: str, ask=input) -> None:
+    """Leave the session without losing the NPC's memory by accident: Ctrl-C
+    and Ctrl-D ask first, and a failed summary can be retried."""
+    def yes(question: str) -> bool:
+        try:
+            return ask(question).strip().lower() in ("", "y", "yes")
+        except (EOFError, KeyboardInterrupt):
+            return False
+
+    summarize = action == "end" or (
+        action == "interrupt" and app.has_unsaved_turns
+        and yes("Save the session to the logbook before leaving? [Y/n] "))
+    while not app.shutdown(summarize=summarize):
+        if not yes("The summary was not saved. Try again? [Y/n] "):
+            print(f"Not summarized. The full transcript is in {app.transcript.path}")
+            return
 
 
 def lan_address(listen: str) -> str:
