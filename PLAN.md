@@ -101,6 +101,40 @@ Left out: judging prose (`scripts/compare_models.py` does that, with you as the
 judge), changing models during play, deleting models, and downloads for Jan or
 LM Studio.
 
+## 1.6.1 — a voice that doesn't repeat itself
+
+Planned on 2026-12-29, not started. The NPC quotes its own "Would say" lines word
+for word, and says them again once they have left its memory (`history_limit`,
+30 messages, about 15 exchanges).
+
+- [ ] Each "Would say" line is used once: when the NPC has said it, it is left out
+      of the prompt for the rest of the session. Answers, names and verbal tics may
+      still be repeated
+- [ ] `compare_models.py` asks its questions as one conversation. Today every
+      question stands alone, so no model can know what it has already said
+- [ ] **Manner** covers speech too: `npc new` suggests one speech habit there, and
+      the example character gets one. No new field
+- [ ] Check: a conversation of about 33 lines on `gemma4:12b` and `gemma4:e4b`. No
+      sample line comes back, and a habit in Manner shows up in some replies, not
+      all. Measure the wait after a line is left out, since the model must read the
+      changed prompt again
+
+Measured on an RTX 3060 with the example character. Few runs, so hints, not proof:
+
+| | `gemma4:e4b` | `gemma4:12b` |
+|---|---|---|
+| 14 lines, 4 runs | both sample lines once in every run | one echo in one run |
+| 33 lines | both lines twice, in both of 2 runs | one echo, 1 run |
+| "Says 'mark my words'", described as a habit | 2 to 3 of 14 replies | 2 to 3 of 14 replies |
+
+- Adding "now and then" to a habit made no clear difference.
+- "Short, clipped sentences" helped `gemma4:e4b` a little; `gemma4:12b` still
+  used about 14 words per sentence.
+- Blind tests, 6 questions each: `gemma4:12b` won 4 against two roleplay
+  fine-tunes (2 and 0), and 5 against 1 for `gemma4:e4b`. The missing memory was
+  somewhat unfair to `gemma4:e4b`. It stays first in the shortlist: it is faster,
+  smaller, and asks about `deflect` secrets.
+
 ## Left out
 
 An OBS dock (not possible on Wayland), our own StreamController plugin, music and
