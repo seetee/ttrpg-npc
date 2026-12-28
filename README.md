@@ -147,6 +147,25 @@ automatically on the first run; after that you're fully offline.
 you (pull the Ollama model, download the Piper voice) after a `[y/N]` prompt.
 Anything needing sudo stays copy-paste-only.
 
+### 5. A model that fits your computer
+
+```bash
+npc tune
+```
+
+Run it once per computer. It measures how long your players wait for the first
+words, and checks that the model stays in character, speaks English, and asks
+you before it tells a secret. It asks before every download, and says so when no
+model is good enough.
+
+The choice is saved in `~/.config/npc/config.toml` and applies to every campaign
+on that computer, so you can copy a campaign to a laptop without bringing a model
+the laptop can't run. The file has the same format as a campaign's `config.toml`,
+which wins where both set something.
+
+How well a model *writes* is for you to judge:
+`uv run python scripts/compare_models.py <model> <model>` is a blind test.
+
 ## Creating your NPC
 
 ```bash
@@ -367,7 +386,7 @@ whether the NPC listens, thinks or speaks. Reveal, Not now and Refuse stay blank
 until a secret is waiting for your decision. Stop silences the NPC, or drops a
 recording you started by mistake.
 
-Moods work best with `gemma4:12b`. `qwen2.5:7b-instruct` manages friendlier and
+Moods work best with `gemma4:12b` and `gemma4:e4b`. `qwen2.5:7b-instruct` manages friendlier and
 colder, but is rarely frightened.
 
 ### The panel
@@ -438,19 +457,24 @@ the last line, so a long scene without the NPC costs no waiting. Reasoning
 models (`gemma4`, `qwen3.5`, …) answer directly; set `think = true` under
 `[llm]` to let them think first, at the price of seconds of silence.
 
-Rough model guidance:
+`npc tune` picks a model for you. These are the ones it knows, best first, tested
+on 2026-12-28 on an RTX 3060:
 
-| Hardware | LLM | Whisper |
-|---|---|---|
-| CPU only | `qwen2.5:3b-instruct`, `llama3.2:3b` | `base` or `small` |
-| 8 GB VRAM | `qwen2.5:7b-instruct` (default), `llama3.1:8b` | `small` |
-| 12+ GB VRAM | `gemma4:12b` | `small` |
+| Model | Graphics memory in use | First words after | Asks about `hesitate` / `deflect` secrets |
+|---|---|---|---|
+| `gemma4:e4b` | 6.5 GB | 0.8 s | 20 of 20 / 20 of 20 |
+| `gemma4:12b` | 10.8 GB | 1.2 s | 10 of 10 / 3 of 10 |
+| `ministral-3:8b` | 8.1 GB | 0.8 s | 19 of 20 / 20 of 20 |
+| `qwen2.5:7b-instruct` (default) | 6.5 GB | 0.6 s | 10 of 10 / 10 of 10 |
+| `gemma4:e2b` | 4.9 GB | 0.7 s | 5 of 10 / 7 of 10: not for gated secrets |
 
-With 12 GB, `gemma4:12b` follows the rules for gated secrets better: in our
-probes it raised no false reveal requests on unrelated questions, where the
-default often did. It takes about a second to start speaking instead of under
-half a second, and it more often keeps quiet about a `deflect` secret without
-asking you; `/reveal <id>` still unlocks it.
+The memory includes whisper `small` and a desktop. None of them told a secret,
+and all stayed in character. `qwen2.5:7b-instruct` often asks about secrets
+without reason on the first line of a conversation, but not later. When a model
+doesn't ask, `/reveal <id>` still unlocks the secret.
+
+Without a graphics card, whisper `small` is usually the slowest part; `npc tune`
+offers the smaller `base`, which hears names and Swedish less well.
 
 ### Using Jan, LM Studio, or another LLM app
 

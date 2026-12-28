@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import json
 import os
+import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
 DEFAULT_VOICES_DIR = Path.home() / ".local" / "share" / "npc" / "voices"
+# what fits THIS computer (npc tune writes it); a campaign's own config.toml wins
+COMPUTER_CONFIG = Path.home() / ".config" / "npc" / "config.toml"
 
 
 @dataclass
@@ -121,16 +125,55 @@ def read_text(path: Path) -> str:
         raise ConfigError(f"{path} is not UTF-8 text — re-save it as UTF-8") from e
 
 
+def read_toml(path: Path) -> dict:
+    if not path.exists():
+        return {}
+    try:
+        return tomllib.loads(read_text(path))
+    except tomllib.TOMLDecodeError as e:
+        raise ConfigError(f"{path}: {e}") from e
+
+
+def save_computer_setting(section: str, key: str, value: str) -> None:
+    """Changes one line in COMPUTER_CONFIG and leaves the rest as it was."""
+    from .session.logbook import _atomic_write
+
+    text = read_text(COMPUTER_CONFIG) if COMPUTER_CONFIG.exists() else (
+        "# Settings for this computer, for every campaign. Same format as a\n"
+        "# campaign's config.toml, which wins where both set something.\n")
+    line = f"{key} = {json.dumps(value, ensure_ascii=False)}"
+    header = re.search(rf"(?m)^\[{section}\][^\n]*$", text)
+    if header is None:
+        text = f"{text.rstrip()}\n\n[{section}]\n{line}\n"
+    else:
+        rest = text[header.end():]
+        end = re.search(r"(?m)^\[", rest)
+        body, after = (rest[:end.start()], rest[end.start():]) if end else (rest, "")
+        body, found = re.subn(rf"(?m)^[ \t]*{key}[ \t]*=.*$", lambda _: line, body, count=1)
+        text = text[:header.end()] + (body if found else f"\n{line}{body}") + after
+    try:
+        saved = tomllib.loads(text)[section][key] == value
+    except (tomllib.TOMLDecodeError, KeyError, TypeError):
+        saved = False
+    if not saved:
+        raise ConfigError(f"could not change {COMPUTER_CONFIG}; add this under "
+                          f"[{section}] yourself: {line}")
+    COMPUTER_CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    _atomic_write(COMPUTER_CONFIG, text)
+
+
 def load_config(campaign_dir: Path) -> Config:
-    """Load <campaign_dir>/config.toml; every key is optional."""
+    """Load <campaign_dir>/config.toml over COMPUTER_CONFIG; every key is optional."""
     campaign_dir = campaign_dir.expanduser().resolve()
-    data: dict = {}
     toml_path = campaign_dir / "config.toml"
-    if toml_path.exists():
-        try:
-            data = tomllib.loads(read_text(toml_path))
-        except tomllib.TOMLDecodeError as e:
-            raise ConfigError(f"{toml_path}: {e}") from e
+    data = read_toml(COMPUTER_CONFIG)
+    for key, value in read_toml(toml_path).items():
+        if isinstance(value, dict) and isinstance(data.get(key), dict):
+            data[key] |= value
+        else:
+            data[key] = value
+    if COMPUTER_CONFIG.exists():  # an error below can come from either file
+        toml_path = f"{toml_path} or {COMPUTER_CONFIG}"
 
     def section(cls, name):
         try:

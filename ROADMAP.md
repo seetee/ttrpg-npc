@@ -75,6 +75,10 @@
 
 - **The web panel** ✓ — the same buttons in a browser, with a card editor.
 
+### v1.6.0
+
+- **`npc tune`** ✓ — finds a model that fits the computer, by measuring it.
+
 ## Possible future work
 
 - **Streaming peek-ahead narration filter** — only if the probe starts showing

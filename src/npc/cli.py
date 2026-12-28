@@ -101,15 +101,6 @@ def run_init_wizard(campaign_dir: Path, ask=input, out=print) -> list[Path]:
             or "a person of few words, not yet described"
         overrides = {"character.md": skeleton_character(name, concept),
                      "secrets.md": skeleton_secrets(name)}
-    memory = gpu_memory_mb()
-    if memory >= BIG_MODEL_MB and not (campaign_dir / "config.toml").exists():
-        out(f"\nYour graphics card has {round(memory / 1024)} GB. That fits {BIG_MODEL}, "
-            "which follows your secrets and moods better than the smaller default.")
-        if ask(f"Use {BIG_MODEL}? [Y/n]: ").strip().lower() in ("", "y", "yes"):
-            template = resources.files("npc") / "templates" / "config.toml"
-            overrides["config.toml"] = re.sub(
-                r'(?m)^# model = "qwen[^"]*" ', f'model = "{BIG_MODEL}" ',
-                template.read_text(encoding="utf-8"), count=1)
     created = init_campaign(campaign_dir, overrides)
     _print_created(campaign_dir, created, out)
     return created
@@ -138,7 +129,8 @@ Next:
      (or: npc new "a grumpy ferryman" {where}, for a drafted NPC)
   2. Add gated clues to secrets.md, reference docs (txt/md/pdf) to lore/
   3. uv run npc doctor --fix {where}    checks LLM, mic, voice; offers fixes
-  4. uv run npc run {where}             play; /help lists the commands""")
+  4. uv run npc tune                    finds the model that fits this computer (once)
+  5. uv run npc run {where}             play; /help lists the commands""")
 
 
 LAST_CAMPAIGN = DEFAULT_VOICES_DIR.parent / "last-campaign"
@@ -162,21 +154,79 @@ def remember_campaign(campaign_dir: Path) -> None:
         pass  # a convenience, never a reason not to play
 
 
-def gpu_memory_mb() -> int:
-    """0 without an NVIDIA card."""
-    import subprocess
+def cmd_tune(args, ask=input) -> int:
+    from dataclasses import replace
 
+    from . import tune
+    from .audio.recorder import AudioClip
+    from .config import COMPUTER_CONFIG, read_toml, save_computer_setting
+    from .llm import make_llm_client
+    from .stt import WhisperTranscriber
+    from .tts import PiperSpeaker, download_hint
+
+    campaign = Path(args.campaign) if args.campaign else current_campaign()
+    config = load_config(campaign or Path.cwd())
+
+    def make_llm(model):  # patient: a slow computer needs an answer, not a timeout
+        return make_llm_client(replace(config.llm, model=model, timeout_seconds=300))
+
+    if not make_llm(config.llm.model).is_up():
+        print(f"No LLM server at {config.llm.host}. Start it first: ollama serve",
+              file=sys.stderr)
+        return 1
+    if not config.tts.voice_path.exists():
+        print("The voice is needed to measure the wait. Download it:\n  "
+              + download_hint(config.tts.voice, config.tts.voice_path.parent), file=sys.stderr)
+        return 1
+
+    print("Finding a model that fits this computer. Plug it in, and close games and "
+          "other heavy programs. Ctrl-C stops without changing anything.")
+    speaker = PiperSpeaker(config.tts.voice_path)
+    clips = [AudioClip(*speaker.synthesize(text)) for text in tune.SPOKEN]
+    whisper = config.stt.model
+    transcriber = WhisperTranscriber(whisper, config.stt.language, config.stt.device)
+    # stays loaded to the end: in play it shares the graphics card with the model
+    seconds, _ = tune.measure_whisper(transcriber, clips)
+    print(f"\nSpeech recognition ({whisper}, on {transcriber.device}): {seconds:.1f} s")
     try:
-        out = subprocess.run(["nvidia-smi", "--query-gpu=memory.total",
-                              "--format=csv,noheader,nounits"],
-                             capture_output=True, text=True, timeout=10, check=True).stdout
-        return max(int(line) for line in out.split())
-    except (OSError, subprocess.SubprocessError, ValueError):
-        return 0
+        if seconds > tune.WHISPER_SECONDS and whisper == "small" and tune.is_yes(ask(
+                "That is slow. Try the smaller model, base (150 MB)? It hears names and "
+                "Swedish less well. [Y/n] ")):
+            transcriber = WhisperTranscriber("base", config.stt.language, config.stt.device)
+            faster, heard = tune.measure_whisper(transcriber, clips)
+            print(f"base: {faster:.1f} s" + ("" if heard else ", but it misheard the test lines"))
+            if heard and faster < seconds:
+                whisper, seconds = "base", faster
 
-
-BIG_MODEL = "gemma4:12b"
-BIG_MODEL_MB = 11_500  # it uses 10.8 GB together with whisper small
+        gpu = tune.gpu_memory_mb()
+        if config.llm.backend == "ollama":
+            models = tune.candidates(gpu, tune.ram_mb())
+        else:  # other apps load their own models: test the one they have
+            models = [tune.Model(config.llm.model, 0, 0)]
+        if not models:
+            print("This computer has too little memory for any model we have tested.")
+            return 1
+        best = tune.choose(models, make_llm, seconds, lambda text: speaker.synthesize(text), ask)
+        if best is None:
+            print("\nNo tested model is good enough here. Nothing was changed.")
+            return 1
+        if config.llm.backend != "ollama" or not tune.is_yes(
+                ask(f"\nUse {best.model} on this computer? [Y/n] ")):
+            print("Nothing was changed.")
+            return 0
+    except (EOFError, KeyboardInterrupt):
+        print("\nStopped. Nothing was changed.")
+        return 1
+    save_computer_setting("llm", "model", best.model)
+    if whisper != config.stt.model:
+        save_computer_setting("stt", "model", whisper)
+    print(f"Saved in {COMPUTER_CONFIG}, for every campaign.")
+    own = read_toml(config.campaign_dir / "config.toml")
+    for section, value in (("llm", best.model), ("stt", whisper)):
+        if own.get(section, {}).get("model", value) != value:
+            print(f"! {config.campaign_dir / 'config.toml'} has its own model under "
+                  f"[{section}], and that one wins. Remove the line to use {value}.")
+    return 0
 
 
 def cmd_new(args) -> int:
@@ -653,6 +703,10 @@ def main(argv=None) -> int:
 
     add("init", cmd_init,
         "create a campaign directory (guided — answers a couple of questions)")
+    p = sub.add_parser("tune", help="find the model that fits this computer")
+    p.add_argument("campaign", nargs="?",
+                   help="use this campaign's voice and settings (default: the last one)")
+    p.set_defaults(func=cmd_tune)
     p = sub.add_parser("new", help="draft a new NPC from one sentence")
     p.add_argument("idea", help='such as "a grumpy ferryman who has seen something"')
     p.add_argument("campaign", nargs="?",

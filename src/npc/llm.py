@@ -94,7 +94,7 @@ class _ChatClient:
     def warm_up(self, system: str) -> None:
         """Get the model ready before the first line (Ollama only)."""
 
-    def release(self) -> None:
+    def release(self, keep_alive: str | int = "5m") -> None:
         """The session is over (Ollama only)."""
 
     def _chat(self, system: str, messages: list[dict[str, str]]) -> str:
@@ -209,9 +209,9 @@ class OllamaClient(_ChatClient):
         except json.JSONDecodeError as e:  # cut off, or a model that ignores the schema
             raise LlmError("the model gave an unusable answer; try again") from e
 
-    def release(self) -> None:
-        """Back to Ollama's own 5 minutes, so the GPU memory is free soon."""
-        self._client.generate(model=self.model, keep_alive="5m",
+    def release(self, keep_alive: str | int = "5m") -> None:
+        """Back to Ollama's own 5 minutes, so the GPU memory is free soon; 0 = now."""
+        self._client.generate(model=self.model, keep_alive=keep_alive,
                               options=self._request("", [])["options"])
 
     def _chat(self, system: str, messages: list[dict[str, str]]) -> str:
