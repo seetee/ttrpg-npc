@@ -219,6 +219,28 @@ def cmd_say(args) -> int:
     return 0
 
 
+def cmd_deck(args, ask=input) -> int:
+    from .deck import PAGES_DIR, write_page
+
+    if not PAGES_DIR.is_dir():
+        print("StreamController is not installed, or has not been started yet.\n"
+              "Install it: flatpak install flathub com.core447.StreamController",
+              file=sys.stderr)
+        return 1
+    if ask(f"Add the page NPC to {PAGES_DIR}? [y/N] ").strip().lower() not in ("y", "yes"):
+        print("Nothing written.")
+        return 0
+    try:
+        write_page()
+    except FileExistsError:
+        print("There is already a page called NPC; it was left alone. Rename or "
+              "delete it in StreamController to get a new one.", file=sys.stderr)
+        return 1
+    print("Done. Choose the page NPC in StreamController. It needs the Requests "
+          "plugin from its store.")
+    return 0
+
+
 def cmd_run(args) -> int:
     from .app import NPCApp
     from .audio.cues import play_cue
@@ -319,10 +341,26 @@ def cmd_run(args) -> int:
             overlay = None
             print(f"! overlay disabled: {e}")
 
+    from .remote import RemoteServer
+
+    remote = None
+    try:
+        # OBS runs here, so it reaches an overlay on any address through loopback,
+        # unless that overlay listens on one LAN address only
+        listen = config.overlay.listen
+        host = "127.0.0.1" if is_loopback(listen) or listen in ("0.0.0.0", "::") else listen
+        remote = RemoteServer(app, f"http://{host}:{overlay.port}" if overlay else None)
+        remote.start()
+        print(f"buttons: http://127.0.0.1:{remote.port}   ← set up Stream Deck and OBS")
+    except OSError as e:
+        print(f"! Stream Deck buttons disabled: {e} (is npc already running?)")
+
     app.start()
     print("\n" + quickstart(app, config, voice_on=recorder is not None) + "\n")
 
     action = _run_repl(app, config, ptt_enabled=recorder is not None)
+    if remote is not None:
+        remote.stop()
     end_session(app, action)  # end-of-session events still broadcast
     try:
         llm.release()
@@ -560,6 +598,8 @@ def main(argv=None) -> int:
             campaign_optional=True)
     p.add_argument("--fix", action="store_true",
                    help="offer to run the safe fixes (model pull, voice download)")
+    sub.add_parser("deck", help="add a page with npc buttons to StreamController "
+                                "(Stream Deck)").set_defaults(func=cmd_deck)
     p = add("transcribe", cmd_transcribe, "debug: transcribe a wav file")
     p.add_argument("file", help="16-bit PCM wav file")
     p = add("say", cmd_say, "debug: speak a line with the NPC voice")
