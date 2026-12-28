@@ -186,3 +186,18 @@ def test_local_model_path_knows_every_model_name(monkeypatch, tmp_path):
     assert local_model_path("turbo") and local_model_path("large-v3-turbo")
     assert local_model_path("no-such-model") is None
     assert local_model_path(str(tmp_path)) == str(tmp_path)  # a local directory
+
+
+@pytest.mark.parametrize("flatpak,package,expected", [
+    ("Version: 33.0.3", "OBS Studio - 30.2.3 (linux)", (33, 0, 3)),
+    ("", "OBS Studio - 30.2.3", (30, 2, 3)),
+    ("", "", None),
+])
+def test_the_newest_obs_counts(monkeypatch, flatpak, package, expected):
+    from types import SimpleNamespace
+
+    from npc import doctor
+
+    monkeypatch.setattr(doctor.subprocess, "run", lambda command, **_kw: SimpleNamespace(
+        stdout=flatpak if command[0] == "flatpak" else package))
+    assert doctor.obs_version() == expected
