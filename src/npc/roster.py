@@ -10,6 +10,8 @@ discovery without pulling in the app.
 
 from __future__ import annotations
 
+import re
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -149,6 +151,25 @@ def resolve_npc(roster: dict[str, CharacterSlot],
     if len(prefixed) == 1:
         return prefixed[0]
     return exact or prefixed
+
+
+# capitalized words in the middle of a sentence: people, places, orders
+_NAME = r"[A-ZÅÄÖ][\w’'-]*[^\W_]"
+_NAME_RE = re.compile(rf"(?<=[\w,;’'()] ){_NAME}(?: {_NAME})*")
+MAX_NAMES = 40  # whisper reads at most ~220 tokens of hotwords
+
+
+def campaign_names(*texts: str) -> list[str]:
+    """The names whisper should expect to hear, most frequent first. Words that
+    also appear in lowercase are ordinary words, not names."""
+    text = "\n".join(texts)
+    ordinary = set(re.findall(r"\b[a-zåäö]{2,}\b", text))
+    counts: Counter[str] = Counter()
+    for match in _NAME_RE.finditer(text):
+        name = re.sub(r"[’']s$", "", match.group())
+        if len(name) > 2 and not name.isupper() and name.lower() not in ordinary:
+            counts[name] += 1
+    return [name for name, _ in counts.most_common(MAX_NAMES)]
 
 
 def render_turns(turns: list[tuple[str, str]]) -> str:

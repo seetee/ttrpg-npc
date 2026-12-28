@@ -44,7 +44,7 @@ class FakeTranscriber:
         self.text = text
         self.calls = 0
 
-    def transcribe(self, clip):
+    def transcribe(self, clip, hotwords=""):
         self.calls += 1
         return self.text
 

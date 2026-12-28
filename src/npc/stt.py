@@ -26,7 +26,7 @@ from .audio.recorder import SAMPLE_RATE, AudioClip
 
 
 class Transcriber(Protocol):
-    def transcribe(self, clip: AudioClip) -> str: ...
+    def transcribe(self, clip: AudioClip, hotwords: str = "") -> str: ...
 
 
 NO_SPEECH_MAX = 0.6  # drop segments whisper itself doubts contain speech
@@ -148,7 +148,8 @@ class WhisperTranscriber:
         for _ in segments:
             pass
 
-    def transcribe(self, clip: AudioClip) -> str:
+    def transcribe(self, clip: AudioClip, hotwords: str = "") -> str:
+        """`hotwords`: names to expect — made-up ones are mostly misheard without."""
         if clip.duration == 0:
             return ""
         audio = clip.to_float32()
@@ -164,5 +165,6 @@ class WhisperTranscriber:
             audio,
             language=self.language,
             vad_filter=True,
+            hotwords=hotwords or None,
         )
         return join_segments(segments)
