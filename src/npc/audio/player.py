@@ -19,6 +19,10 @@ import numpy as np
 BLOCK_FRAMES = 2048  # ~93 ms at 22.05 kHz — the barge-in reaction granularity
 
 
+class PlaybackError(Exception):
+    """The output device failed; the next play() opens a fresh stream."""
+
+
 class AudioPlayer:
     def __init__(self):
         self._stream = None
@@ -27,9 +31,18 @@ class AudioPlayer:
 
     def play(self, samples: np.ndarray, sample_rate: int) -> None:
         """Blocks until playback finishes or stop() is called."""
+        self._abort.clear()
+        try:
+            self._play(samples, sample_rate)
+        except Exception as e:
+            # drop the dead stream WITHOUT closing it: close is the call that
+            # can abort the whole process (see the module docstring)
+            self._stream = None
+            raise PlaybackError(f"cannot play audio: {e}") from e
+
+    def _play(self, samples: np.ndarray, sample_rate: int) -> None:
         import sounddevice as sd
 
-        self._abort.clear()
         if self._stream is not None and self._rate != sample_rate:
             self._stream.close()  # voice change — the only mid-session close
             self._stream = None

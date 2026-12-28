@@ -14,6 +14,7 @@ from collections import deque
 from collections.abc import Callable
 from datetime import date
 
+from .audio.player import PlaybackError
 from .audio.recorder import AudioClip
 from .config import Config
 from .events import (
@@ -554,17 +555,23 @@ class NPCApp:
                     self._emit(Info("[reply still not in English — shown, not spoken]"))
                 elif self._set_state_if({State.PROCESSING}, State.SPEAKING):
                     t = time.perf_counter()
-                    self.speaker.say(reply)
+                    self._speak(reply)
                     timings["speak"] = time.perf_counter() - t
         else:
             reply, cancelled, marker_ids = result
             requested = self._handle_markers(slot, marker_ids, player_line)
             if not reply and requested and not cancelled:
                 reply = FALLBACK_STALL  # marker-only reply: never dead air
-                self.speaker.say(reply)
+                self._speak(reply)
             if reply:  # "" = barged in before any audio
                 self._record_npc_reply(slot, reply)
         return requested
+
+    def _speak(self, text: str) -> None:
+        try:
+            self.speaker.say(text)
+        except PlaybackError as e:  # the turn still counts: text is recorded
+            self._emit(ErrorOccurred(f"{e} — the reply is shown, not spoken"))
 
     def _can_stream(self) -> bool:
         return (self.config.llm.stream
@@ -621,6 +628,9 @@ class NPCApp:
         except (StreamingNotSupported, _NotEnglish):
             self._set_state_if({State.SPEAKING}, State.PROCESSING)
             return None
+        except PlaybackError as e:
+            self._emit(ErrorOccurred(f"{e} — the reply is shown, not spoken"))
+            cancelled = False
         timings["speak"] = time.perf_counter() - t_speak
         if cancelled:
             return " ".join(spoken), True, marker_ids

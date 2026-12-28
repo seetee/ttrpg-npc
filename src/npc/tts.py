@@ -60,10 +60,13 @@ class PiperSpeaker:
 
         Blocks until everything has played or stop() cancels. Returns
         (sentences that started playing, whether it was cancelled) — after a
-        barge-in the caller records only what the table actually heard."""
+        barge-in the caller records only what the table actually heard. If the
+        audio device fails, the rest is consumed silently and the failure is
+        raised at the end."""
         self._cancel.clear()
         pending: queue.Queue = queue.Queue(maxsize=3)
         spoken: list[str] = []
+        failures: list[Exception] = []
 
         def playback():
             while True:
@@ -71,10 +74,13 @@ class PiperSpeaker:
                 if item is None:
                     return
                 text, samples, sample_rate = item
-                if self._cancel.is_set():
+                if self._cancel.is_set() or failures:
                     continue  # keep draining so the producer never blocks
                 spoken.append(text)
-                self._player.play(samples, sample_rate)
+                try:
+                    self._player.play(samples, sample_rate)
+                except Exception as e:
+                    failures.append(e)
 
         player_thread = threading.Thread(target=playback, daemon=True, name="tts-stream")
         player_thread.start()
@@ -82,6 +88,8 @@ class PiperSpeaker:
             for text in sentences:
                 if self._cancel.is_set():
                     break
+                if failures:
+                    continue  # nobody can hear it, but the caller wants the text
                 samples, sample_rate = self.synthesize(text)
                 if not len(samples):
                     continue
@@ -94,6 +102,8 @@ class PiperSpeaker:
         finally:
             pending.put(None)
             player_thread.join()
+        if failures:
+            raise failures[0]
         return spoken, self._cancel.is_set()
 
     def stop(self) -> None:
