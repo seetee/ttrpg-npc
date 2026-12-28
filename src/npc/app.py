@@ -454,10 +454,14 @@ class NPCApp:
             except Exception as e:
                 self._emit(ErrorOccurred(str(e)))
             finally:
-                self._set_state_if({State.PROCESSING, State.SPEAKING}, State.IDLE)
+                if self._queue.empty():
+                    self._set_state_if({State.PROCESSING, State.SPEAKING}, State.IDLE)
+                else:  # e.g. the clip of a barge-in: stay busy until it is answered
+                    self._set_state_if({State.SPEAKING}, State.PROCESSING)
                 self._queue.task_done()
 
     def _handle_utterance(self, clip: AudioClip) -> None:
+        self._set_state_if({State.IDLE}, State.PROCESSING)
         if clip.dbfs() < self.config.stt.silence_threshold_db:
             self._emit(RecordingDiscarded("silence"))
             if not self._silence_hinted:  # once per session, not every miss
