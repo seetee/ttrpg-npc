@@ -52,16 +52,17 @@ recommends `gemma4:12b` from 12 GB.
 From the UX plan on 2026-12-28. The game master looks at the players, not at a
 terminal: press, talk, listen.
 
-- [ ] `is_loopback` accepts only real loopback addresses
-- [ ] Tap-to-talk notices the end of speech while music plays (Silero)
-- [ ] Moods: friendlier, colder, frightened, and wrap it up for one reply
-- [ ] Local control API on `127.0.0.1:8766`, for buttons and scripts
-- [ ] `npc deck` writes a ready StreamController page
-- [ ] The overlay fades between scenes on the TV; one link to drag into OBS
-- [ ] `npc doctor` warns about an OBS that is too old for the overlay
+- [x] `is_loopback` accepts only real loopback addresses
+- [x] Tap-to-talk notices the end of speech while music plays (Silero)
+- [x] Moods: friendlier, colder, frightened, and wrap it up for one reply
+- [x] Local control API on `127.0.0.1:8766`, for buttons and scripts
+- [x] `npc deck` writes a ready StreamController page
+- [x] The overlay fades between scenes on the TV; one link to drag into OBS
+- [x] `npc doctor` warns about an OBS that is too old for the overlay
 
 Done when you can start, switch NPC, talk and answer a secret request with one
-press each, without typing, while music plays.
+press each, without typing, while music plays. Still to do by hand: the page on a
+real Stream Deck, and the link in a current OBS.
 
 ## 1.4.0 — a terminal that explains itself, and NPCs from one sentence
 

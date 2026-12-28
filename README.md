@@ -273,6 +273,7 @@ uv run npc run campaigns/mygame
 | type anything | out-of-character instruction to the LLM |
 | `/say Have you seen the raiders?` | typed in-character player line (no mic needed) |
 | `/npc korval` | switch which NPC you're talking to (`/npc` lists them) |
+| `/mood colder` | `friendlier`, `colder` or `frightened` until you change it (the same again: back to normal); `/mood wrap-up` ends the conversation with the next reply |
 | `/yes only the rough direction` / `/no` | answer a pending secret-reveal request, with an optional steer |
 | `/later` | dismiss a reveal request without deciding (it can come up again) |
 | `/secrets` | list the active NPC's gated secrets and their status |
@@ -305,9 +306,10 @@ cues = true               # short tones: listening, heard you, try again
 ```
 
 Prefer tapping to holding? Set `mode = "tap"` under `[hotkey]` in
-`config.toml`: tap once to start talking and a pause (1.2 s of silence by
+`config.toml`: tap once to start talking and a pause (1.2 s without speech by
 default, tunable via `[stt] vad_silence_seconds`) sends the recording; a
-second tap sends it immediately.
+second tap sends it immediately. Music in the room is fine. Songs with vocals
+count as speech, so tap again to send.
 
 Two optional flags on `npc run`:
 
@@ -315,11 +317,44 @@ Two optional flags on `npc run`:
   (`[turn 4.9s: stt 0.8s | llm 2.1s (first token 0.31s) | speak 3.2s]`);
   `/status` always shows the last/average turn time.
 - `--overlay` (or `[overlay] enabled = true` in `config.toml`) serves a live
-  table display at `http://127.0.0.1:8765` — add it as an OBS browser source
-  or open it in a browser on the same machine (e.g. a second monitor facing
+  table display at `http://127.0.0.1:8765` — put it on the TV
+  [through OBS](#stream-deck-and-obs) or open it in a browser on the same machine (e.g. a second monitor facing
   the players). It shows the NPC's name, a state light, the last player line,
   and the reply streaming in as it's spoken. It also works with screen
   readers and reduced motion — see [ACCESSIBILITY.md](ACCESSIBILITY.md).
+
+### Stream Deck and OBS
+
+While `npc run` is running, open <http://127.0.0.1:8766>. The page there walks
+you through both, once:
+
+- **OBS:** drag one link into the OBS window, and the overlay is a source with
+  the right name and size. The plate fades away after 8 quiet seconds, so your
+  battle map is free between scenes. Needs OBS 31 or later (`npc doctor` checks).
+- **Stream Deck:** `npc deck` adds a ready page for 15 keys to
+  [StreamController](https://github.com/StreamController/StreamController). It
+  needs the Requests plugin from StreamController's store.
+
+| | | | | |
+|---|---|---|---|---|
+| Friendlier | Colder | Frightened | Wrap up | Next NPC |
+| Reveal | Not now | Refuse | *free* | *free* |
+| **Talk** | Stop | *free* | *free* | *free* |
+
+Press Talk, speak, and fall silent. The key shows who you are talking to and
+whether the NPC listens, thinks or speaks. Reveal, Not now and Refuse stay blank
+until a secret is waiting for your decision. Stop silences the NPC, or drops a
+recording you started by mistake.
+
+Moods work best with `gemma4:12b`. `qwen2.5:7b-instruct` manages friendlier and
+colder, but is rarely frightened.
+
+Scripts can use the same buttons. Only programs on this computer can reach them:
+
+```bash
+curl http://127.0.0.1:8766/api/state
+curl http://127.0.0.1:8766/api/press -d '{"button": "talk"}'
+```
 
 ### Overlay on a tablet (LAN)
 
