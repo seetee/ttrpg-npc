@@ -202,7 +202,7 @@ def cmd_tune(args, ask=input) -> int:
         if config.llm.backend == "ollama":
             models = tune.candidates(gpu, tune.ram_mb())
         else:  # other apps load their own models: test the one they have
-            models = [(config.llm.model, 0)]
+            models = [tune.Model(config.llm.model, 0, 0)]
         if not models:
             print("This computer has too little memory for any model we have tested.")
             return 1

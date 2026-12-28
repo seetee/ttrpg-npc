@@ -18,6 +18,7 @@ import time
 from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
+from typing import NamedTuple
 
 from .llm import LlmError
 from .session.prompt import (
@@ -34,10 +35,21 @@ GOOD_SECONDS = 2.0
 MAX_SECONDS = 4.0
 WHISPER_SECONDS = 1.0  # above this, a smaller whisper is worth trying
 
-# best first, with the download in GB
+
+class Model(NamedTuple):
+    name: str
+    download_gb: float
+    card_mb: int  # in use with whisper small and a desktop, measured on an RTX 3060
+
+
+# best first. Tested and left out: qwen3.5 9b and 4b (false alarms),
+# ministral-3 3b (no better at secrets than gemma4:e2b)
 SHORTLIST = (
-    ("gemma4:12b", 8.0),
-    ("qwen2.5:7b-instruct", 4.7),
+    Model("gemma4:e4b", 6.6, 6_500),
+    Model("gemma4:12b", 8.0, 10_800),  # rarely asks about deflect secrets
+    Model("ministral-3:8b", 6.0, 8_100),
+    Model("qwen2.5:7b-instruct", 4.7, 6_500),
+    Model("gemma4:e2b", 4.6, 4_900),  # no gated secrets
 )
 
 SPOKEN = (
@@ -296,12 +308,11 @@ def gpu_memory_mb() -> int:
     return max(found)
 
 
-def candidates(gpu_mb: int, ram_mb: int) -> list[tuple[str, float]]:
-    """The shortlist without what can't run well here. With context and whisper a
-    model needs about 1.4 times its download. Without a card that fits, only
-    small models have a chance, in at most half of the ordinary memory."""
-    on_gpu = [c for c in SHORTLIST if c[1] * 1400 <= gpu_mb]
-    return on_gpu or [c for c in SHORTLIST if c[1] <= 5 and c[1] * 1400 <= ram_mb / 2]
+def candidates(gpu_mb: int, ram_mb: int) -> list[Model]:
+    """The shortlist without what can't run here: what fits the graphics card, or
+    else half of the ordinary memory. The speed test sorts out the rest."""
+    return [m for m in SHORTLIST if m.card_mb * 1.02 <= gpu_mb] \
+        or [m for m in SHORTLIST if m.card_mb <= ram_mb / 2]
 
 
 def ram_mb() -> int:
@@ -319,7 +330,7 @@ def is_yes(answer: str) -> bool:
 def choose(models, make_llm, whisper_seconds, synthesize, ask=input, out=print) -> Result | None:
     """Tests one model after the other, best first, until one is good."""
     best = None
-    for name, size in models:
+    for name, size, _ in models:
         llm = make_llm(name)
         out(f"\n{name}")
         if not llm.has_model():

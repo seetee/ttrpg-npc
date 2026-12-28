@@ -100,18 +100,21 @@ def test_in_character(raw, ok):
 
 
 def test_candidates_fit_the_computer(monkeypatch):
-    monkeypatch.setattr(tune, "SHORTLIST", (("big", 8.0), ("mid", 4.7), ("small", 3.0)))
+    monkeypatch.setattr(tune, "SHORTLIST", (
+        tune.Model("big", 8.0, 10_800), tune.Model("mid", 6.0, 8_100),
+        tune.Model("small", 4.6, 5_500)))
     def names(gpu, ram):
-        return [name for name, _ in tune.candidates(gpu, ram)]
+        return [model.name for model in tune.candidates(gpu, ram)]
     assert names(12288, 32000) == ["big", "mid", "small"]
-    assert names(8188, 16000) == ["mid", "small"]
-    assert names(0, 32000) == names(512, 32000) == ["mid", "small"]
+    assert names(8188, 16000) == ["small"]  # 8.1 of 8.2 GB is too tight
+    assert names(0, 32000) == names(512, 32000) == ["big", "mid", "small"]
+    assert names(0, 16000) == ["small"]
     assert names(0, 8000) == []
 
 
 def choose(llms, *answers, disk=500):
     out, answers = [], list(answers)
-    best = tune.choose([(name, 5.0) for name in llms], llms.get, 0.1, lambda text: None,
+    best = tune.choose([tune.Model(name, 5.0, 0) for name in llms], llms.get, 0.1, lambda text: None,
                        ask=lambda q: answers.pop(0), out=out.append)
     return best, "\n".join(out)
 
@@ -149,7 +152,7 @@ def computer(campaign, monkeypatch):
         name=model, device="cpu"))
     monkeypatch.setattr(tune, "measure_whisper",
                         lambda t, clips: (3.0 if t.name == "small" else 0.5, True))
-    monkeypatch.setattr(tune, "candidates", lambda gpu, ram: [("fits", 1.0)])
+    monkeypatch.setattr(tune, "candidates", lambda gpu, ram: [tune.Model("fits", 1.0, 0)])
     monkeypatch.setattr("npc.llm.make_llm_client", lambda config: FakeLLM(config.model))
     return SimpleNamespace(campaign=str(campaign))
 

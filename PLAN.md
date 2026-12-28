@@ -93,7 +93,7 @@ and does the job, or says that none does.
       character (9). `deflect` is shown, but does not decide
 - [x] The dialog: asks before each download, stops at the first model that passes
 - [x] `npc init` stops writing a model into the campaign, and points to `npc tune`
-- [ ] Shortlist from tests of `gemma4` 12b, e4b, e2b, `ministral-3` 8b, 3b,
+- [x] Shortlist from tests of `gemma4` 12b, e4b, e2b, `ministral-3` 8b, 3b,
       `qwen3.5` 9b, 4b and `qwen2.5` 7b
 - [ ] Try it on a laptop
 
