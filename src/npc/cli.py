@@ -414,7 +414,7 @@ def cmd_run(args) -> int:
         host = "127.0.0.1" if is_loopback(listen) or listen in ("0.0.0.0", "::") else listen
         remote = RemoteServer(app, f"http://{host}:{overlay.port}" if overlay else None)
         remote.start()
-        print(f"buttons: http://127.0.0.1:{remote.port}   ← set up Stream Deck and OBS")
+        print(f"panel: http://127.0.0.1:{remote.port}   ← buttons, Stream Deck and OBS")
     except OSError as e:
         print(f"! Stream Deck buttons disabled: {e} (is npc already running?)")
 
