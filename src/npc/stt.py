@@ -17,6 +17,7 @@ import glob
 import logging
 import os
 import re
+from pathlib import Path
 from typing import Protocol
 
 import numpy as np
@@ -89,6 +90,23 @@ def _preload_cuda_libs() -> None:
                 pass
 
 
+def local_model_path(model: str) -> str | None:
+    """Where the model already is on this disk, or None. Never touches the
+    network, and knows every name faster-whisper does ("turbo", repo ids, …)."""
+    from faster_whisper.utils import download_model
+
+    path = Path(model).expanduser()
+    if not path.is_dir():
+        try:
+            path = Path(download_model(model, local_files_only=True))
+        except (ValueError, OSError):  # unknown name / not downloaded
+            return None
+        # a failed or non-CTranslate2 download leaves a folder without model.bin
+        if not (path / "model.bin").exists():
+            return None
+    return str(path)
+
+
 def _quiet_third_party_logs() -> None:
     """Two warnings that made `npc doctor` look broken (#3). Neither is
     actionable here: the HF one nags about a token this offline project will
@@ -106,6 +124,8 @@ class WhisperTranscriber:
         from faster_whisper import WhisperModel
 
         _quiet_third_party_logs()
+        # by path when cached: by name, every start would ask Hugging Face
+        model_size = local_model_path(model_size) or model_size
         self.language = None if language == "auto" else language
         if device == "auto":
             _preload_cuda_libs()

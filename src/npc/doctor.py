@@ -4,10 +4,8 @@ and refuses to start only on hard failures (Ollama + model)."""
 
 from __future__ import annotations
 
-import os
 from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
 
 from .config import Config, ConfigError, read_text
 from .tts import download_hint
@@ -22,18 +20,6 @@ class CheckResult:
     hard: bool = False  # hard failures prevent `npc run` from starting
     fixer: Callable[[], None] | None = None  # safe in-process fix (--fix); never sudo
     fix_label: str = ""  # human sentence for the [y/N] prompt
-
-
-def _whisper_cached(model: str) -> bool:
-    if Path(model).expanduser().is_dir():  # faster-whisper also loads a local model directory
-        return True
-    hub = Path(os.environ.get("HF_HOME", Path.home() / ".cache" / "huggingface")) / "hub"
-    if "/" in model:  # a Hugging Face repo id, e.g. KBLab/kb-whisper-small
-        repo = hub / f"models--{model.replace('/', '--')}"
-    else:
-        repo = hub / f"models--Systran--faster-whisper-{model}"
-    # A failed or non-CTranslate2 download leaves the folder without model.bin.
-    return any(repo.glob("snapshots/*/model.bin"))
 
 
 def whisper_detail(device: str) -> str:
@@ -90,7 +76,9 @@ def run_checks(config: Config, deep: bool = False) -> list[CheckResult]:
         ))
 
     # 3. Whisper model cached (offline after first download)
-    cached = _whisper_cached(config.stt.model)
+    from .stt import local_model_path
+
+    cached = local_model_path(config.stt.model) is not None
     detail = "cached" if cached else "not downloaded yet"
     if deep:
         # Loading it is the only way to learn which device it really got —
