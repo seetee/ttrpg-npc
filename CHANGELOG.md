@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] — 2026-12-28
+
+### Added
+
+- `npc new "<one sentence>"` drafts a character card that fits your adventure.
+  Keep it, get a new version of one line, write your own, or hear it first.
+- `npc` alone opens the campaign you are in, or the last one you played.
+- F2, F3 and F4 answer a secret request. Tab completes commands, NPCs, moods and
+  secret ids.
+- A status bar: who you talk to, what they do, and what waits for a decision,
+  also when it is another NPC who waits.
+- `npc init` suggests `gemma4:12b` when the graphics card has room for it.
+- `scripts/compare_models.py`: a blind test to pick a model by its lines.
+
+### Changed
+
+- The prompt says what typing does: `note to Vess>` instead of `gm>`.
+- `/reveal` alone approves what is pending, and `/refuse` denies it. `/yes` and
+  `/no` still work.
+- The character sheet is now a short card. Older sheets work unchanged.
+- `<!-- comments -->` in a character sheet are for you; the NPC no longer sees
+  them. A `Looks:` comment is shown when you switch to that NPC.
+
 ## [1.3.0] — 2026-12-28
 
 ### Added

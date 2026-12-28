@@ -171,3 +171,8 @@ def test_lore_block_sits_between_sheet_and_secrets():
     # absent when there is none
     assert "Reference knowledge" not in build_system_prompt("X", "", "", [],
                                                             lore=[])
+
+
+def test_comments_in_the_sheet_are_for_the_gm_only():
+    system = build_system_prompt("# Vess\n\n<!-- Looks:\na grey robe -->\n\nA priest.", "", "", [])
+    assert "A priest." in system and "grey robe" not in system and "<!--" not in system

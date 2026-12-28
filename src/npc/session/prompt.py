@@ -57,6 +57,9 @@ WRAP_UP = ("End this conversation now: answer in one short sentence, give a "
            "reason to go that fits the character, and say goodbye.")
 
 
+_COMMENT = re.compile(r"<!--.*?-->\s*", re.DOTALL)  # the GM's own, e.g. the looks
+
+
 def build_system_prompt(
     character: str,
     adventure: str,
@@ -67,7 +70,7 @@ def build_system_prompt(
     lore: list[LoreFile] | None = None,
 ) -> str:
     parts = [ROLE_FRAMING]
-    parts.append("# Your character sheet\n\n" + character.strip())
+    parts.append("# Your character sheet\n\n" + _COMMENT.sub("", character).strip())
     if lore:
         # right after the sheet: sheet + lore change only on /reload, so the
         # longest stable prefix stays in Ollama's KV cache; the blocks that

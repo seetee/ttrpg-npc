@@ -22,6 +22,8 @@ of conformance. No full audit has been made.
   screen readers, and so are "Listening" and "Thinking".
 - **Without watching the terminal:** `cues = true` under `[audio]` plays short
   tones for listening, heard you and try again.
+- **Without remembering commands:** the terminal says what typing does, shows the
+  keys that work right now, and completes the rest with Tab.
 - **Without colour:** every state has a word, and every terminal message is
   plain text.
 - **With reduced motion:** the overlay's animations stop when the system asks
