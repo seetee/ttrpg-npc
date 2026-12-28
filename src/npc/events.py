@@ -57,7 +57,7 @@ class HeardNothing(Event):
 
 @dataclass(frozen=True, slots=True)
 class PlayerSpoke(Event):
-    """A voice utterance was transcribed (always in-character)."""
+    """A player said something in character: by voice, or typed with /say."""
     text: str
 
 

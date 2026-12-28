@@ -434,6 +434,7 @@ class NPCApp:
                 elif kind == "warm-up":
                     self.llm.warm_up(self._system_prompt(self.active))
                 elif kind == "say":
+                    self._emit(PlayerSpoke(payload))  # the overlay shows typed lines too
                     self._respond_to_player(payload)
                 elif kind == "ooc":
                     self._add_ooc(payload)
