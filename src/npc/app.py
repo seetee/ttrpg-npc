@@ -220,6 +220,9 @@ class NPCApp:
         if new.llm.num_ctx != getattr(self.llm, "num_ctx", None):  # per-request → live
             self.llm.num_ctx = new.llm.num_ctx
             applied.append(f"context window → {new.llm.num_ctx or 'server default'}")
+        if new.llm.think != getattr(self.llm, "think", False):
+            self.llm.think = new.llm.think
+            applied.append(f"think → {str(new.llm.think).lower()}")
         restart_needed = tuple(
             name for name, changed in (
                 ("llm.backend", new.llm.backend != self.config.llm.backend),
@@ -243,6 +246,8 @@ class NPCApp:
         self._worker = threading.Thread(target=self._worker_loop, daemon=True,
                                         name="npc-worker")
         self._worker.start()
+        if hasattr(self.llm, "warm_up"):
+            self._queue.put(("warm-up", None))
 
     @property
     def has_unsaved_turns(self) -> bool:
@@ -426,6 +431,8 @@ class NPCApp:
                 kind, payload = item
                 if kind == "utterance":
                     self._handle_utterance(payload)
+                elif kind == "warm-up":
+                    self.llm.warm_up(self._system_prompt(self.active))
                 elif kind == "say":
                     self._respond_to_player(payload)
                 elif kind == "ooc":

@@ -60,6 +60,7 @@ class _ChatClient:
     timeout_seconds: float = 60.0
     retries: int = 1
     num_ctx: int | None = None  # Ollama only; others manage context server-side
+    think: bool = False  # Ollama only
     _server_hint = "is it running?"
 
     def chat(self, system: str, messages: list[dict[str, str]]) -> str:
@@ -85,6 +86,12 @@ class _ChatClient:
                     raise LlmError("the LLM connection dropped mid-reply — try again") from e
                 last = e
         raise self._connection_error(last) from last
+
+    def warm_up(self, system: str) -> None:
+        """Get the model ready before the first line (Ollama only)."""
+
+    def release(self) -> None:
+        """The session is over (Ollama only)."""
 
     def _chat(self, system: str, messages: list[dict[str, str]]) -> str:
         raise NotImplementedError
@@ -143,11 +150,17 @@ class _ChatClient:
         raise NotImplementedError
 
 
+# Ollama unloads after 5 idle minutes; a combat scene is longer than that, and
+# loading again costs the table many seconds of silence
+KEEP_ALIVE = "1h"
+
+
 class OllamaClient(_ChatClient):
     _server_hint = "is Ollama running? (`ollama serve`, check with `ollama ps`)"
 
     def __init__(self, host: str, model: str, timeout_seconds: float = 60.0,
-                 retries: int = 1, num_ctx: int | None = None, transport=None):
+                 retries: int = 1, num_ctx: int | None = None,
+                 think: bool = False, transport=None):
         import ollama
 
         self.host = host
@@ -155,23 +168,38 @@ class OllamaClient(_ChatClient):
         self.timeout_seconds = timeout_seconds
         self.retries = retries
         self.num_ctx = num_ctx  # context window; None = the server's default
+        self.think = think
         # extra kwargs are forwarded to the underlying httpx.Client
         self._client = ollama.Client(host=host, timeout=timeout_seconds,
                                      transport=transport)
 
-    def _options(self) -> dict | None:
+    def _request(self, system: str, messages: list[dict[str, str]]) -> dict:
         # summaries flow through chat() too, so they get the window as well
-        return {"num_ctx": self.num_ctx} if self.num_ctx else None
+        return {
+            "model": self.model,
+            "messages": [{"role": "system", "content": system}, *messages],
+            "options": {"num_ctx": self.num_ctx} if self.num_ctx else None,
+            "think": self.think,
+            "keep_alive": KEEP_ALIVE,
+        }
+
+    def warm_up(self, system: str) -> None:
+        """Load the model and let it read the character sheet, so the first
+        reply is as fast as the rest."""
+        request = self._request(system, [])
+        request["options"] = {**(request["options"] or {}), "num_predict": 1}
+        self._with_retry(lambda: self._client.chat(**request))
+
+    def release(self) -> None:
+        """Back to Ollama's own 5 minutes, so the GPU memory is free soon."""
+        self._client.generate(model=self.model, keep_alive="5m",
+                              options=self._request("", [])["options"])
 
     def _chat(self, system: str, messages: list[dict[str, str]]) -> str:
         import ollama
 
         try:
-            response = self._client.chat(
-                model=self.model,
-                messages=[{"role": "system", "content": system}, *messages],
-                options=self._options(),
-            )
+            response = self._client.chat(**self._request(system, messages))
         except ollama.ResponseError as e:
             raise self._response_error(e) from e
         return response["message"]["content"].strip()
@@ -180,12 +208,7 @@ class OllamaClient(_ChatClient):
         import ollama
 
         try:
-            parts = self._client.chat(
-                model=self.model,
-                messages=[{"role": "system", "content": system}, *messages],
-                options=self._options(),
-                stream=True,
-            )
+            parts = self._client.chat(**self._request(system, messages), stream=True)
             for part in parts:
                 content = part["message"]["content"]
                 if content:
@@ -293,7 +316,7 @@ def make_llm_client(llm_config) -> _ChatClient:
     if backend == "ollama":
         return OllamaClient(llm_config.host, llm_config.model,
                             llm_config.timeout_seconds, llm_config.retries,
-                            num_ctx=llm_config.num_ctx)
+                            num_ctx=llm_config.num_ctx, think=llm_config.think)
     if backend == "openai-compatible":
         return OpenAICompatClient(llm_config.host, llm_config.model,
                                   llm_config.timeout_seconds, llm_config.retries,

@@ -15,6 +15,8 @@
 # stream = true                     # speak sentence-by-sentence while the reply generates
 # num_ctx = 8192                    # Ollama context window; raise when attaching lore/ docs
 #                                   # (npc doctor suggests a value; larger windows use more VRAM)
+# think = false                     # true lets reasoning models (gemma4, qwen3.5, …) think before
+#                                   # they answer: maybe better replies, but seconds of silence
 # api_key = ""                      # OpenAI-compatible servers only — stored in PLAINTEXT here;
 #                                   # prefer:  export NPC_LLM_API_KEY=...  (overrides this value)
 

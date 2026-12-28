@@ -95,3 +95,9 @@ def test_overlay_listen_parses_and_rejects_empty(tmp_path):
                                           encoding="utf-8")
     with pytest.raises(ConfigError, match="overlay.listen"):
         load_config(tmp_path)
+
+
+def test_think_must_be_a_bool(tmp_path):
+    (tmp_path / "config.toml").write_text('[llm]\nthink = "high"\n')
+    with pytest.raises(ConfigError, match="think"):
+        load_config(tmp_path)
