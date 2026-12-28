@@ -40,7 +40,7 @@ Two channels, one terminal:
 | Input | Meaning |
 |---|---|
 | **Voice** (hold the push-to-talk key) | Always **in-character player dialogue** — the NPC hears a player speaking to it |
-| **Typed text** at the `gm>` prompt | Always an **out-of-character instruction** to the underlying LLM — *"be more hostile"*, *"you just saw them steal your idol"* |
+| **Typed text** at the `note to Vess>` prompt | Always an **out-of-character instruction** to the underlying LLM — *"be more hostile"*, *"you just saw them steal your idol"* |
 
 This separation is absolute by design: the LLM can never mistake table chatter
 for stage direction, and your players can never "prompt-inject" the NPC by
@@ -149,15 +149,36 @@ Anything needing sudo stays copy-paste-only.
 
 ## Creating your NPC
 
-`npc init campaigns/mygame` walks you through it: press Enter to start with
-the ready-to-play example NPC (Vess), or type a name and a one-line concept
-to get a personalized skeleton to flesh out. Either way you end up with a
-campaign directory of plain markdown — edit freely, no special syntax:
+```bash
+npc init campaigns/mygame                       # a campaign folder, with an example NPC
+npc new "a grumpy ferryman who has seen something in the river" campaigns/mygame
+```
+
+`npc new` drafts a character card that fits your adventure notes, in about ten
+seconds. Press Enter to keep it, a number to get a new version of one line, or a
+number and your own words. `hear` reads the lines aloud, so you know the voice
+before your players do. Nothing leaves your computer.
+
+What an NPC needs, and what it doesn't:
+
+| | |
+|---|---|
+| **Needed** | A name, and one sentence about who they are |
+| **Worth a sentence each** | What they want right now, how they talk and treat strangers, what players can learn by asking, two or three lines they would say |
+| **For you, not the model** | Looks: one sentence to read aloud, shown when you switch to the NPC |
+| **In `secrets.md`** | Anything they may only tell when you say so |
+| **Leave out** | Statistics, a long backstory, and rules like "never break character": `npc` already sees to that |
+
+In our tests a card of 55 words stayed in character as well as a sheet of 260.
+Say things plainly instead of at length. Older, longer sheets work unchanged.
+
+A campaign is a folder of plain markdown, so everything can be edited later:
 
 ```
 campaigns/mygame/
-├── character.md    # WHO the NPC is: personality, speech style, knowledge,
-│                   # secrets, hard rules. First "# heading" = the NPC's name.
+├── character.md    # the first NPC. The first "# heading" is the name;
+│                   # <!-- comments --> are for you, the NPC never sees them.
+├── characters/     # more NPCs, one file each (npc new puts them here)
 ├── adventure.md    # your campaign background, from the GM's point of view
 ├── secrets.md      # GM-gated clues: the NPC asks YOU before revealing these
 ├── lore/           # reference docs (.txt/.md/.pdf) the NPC knows deeply
@@ -166,33 +187,28 @@ campaigns/mygame/
 └── sessions/       # raw per-session transcripts, appended turn by turn
 ```
 
-The scaffolded `character.md` contains a complete example NPC (Vess, a wary
-Vault Priest) showing the intended level of detail. The **Secrets** and **Hard
-rules** sections are where you control what the NPC will and won't reveal.
-
 ### Gated secrets: the NPC checks with you first
 
-`character.md` secrets are *soft* — the NPC knows them and is told to hold
-back, but a persistent table can pry them loose. Clues in `secrets.md` are
+Whatever is on the character card, a persistent table can pry loose. Clues in `secrets.md` are
 *locked*: the NPC is shown only a one-line hint per secret, never the content,
 so it **cannot** leak details it has never been given — no matter how hard the
 players push.
 
 When the conversation touches a locked topic, the NPC stalls in character
-("Hm. Give me a moment…") and a prompt appears at your `gm>` console:
+("Hm. Give me a moment…") and your terminal asks:
 
 ```
 ⚑ Vess asks to reveal (teleporter-key) — the location of a working teleporter key
    player: "What's hidden under the altar?"
-   → /yes [note] · /no [note] — stays pending until you decide
+   → F2 reveal · F3 not now · F4 refuse   (or /reveal, /later, /refuse; add a note to steer)
 ```
 
 Take your time — call for a die roll, check your notes; the request stays
-pending while play continues. Then answer, optionally steering the reveal:
-`/yes but only vaguely, she's still frightened` or `/no she lies and blames
-the raiders`. On `/yes` the secret's full text is handed to the NPC and it
-shares the clue in its own words; on `/no` the topic stays locked for the rest
-of the session; `/later` just dismisses the request (for a misfire, or "not
+pending while play continues. Then press a key, or steer the answer with a note:
+`/reveal but only vaguely, she's still frightened` or `/refuse she lies and
+blames the raiders`. When you reveal, the secret's full text is handed to the NPC
+and it shares the clue in its own words; when you refuse, the topic stays locked
+for the rest of the session; `/later` just dismisses the request (for a misfire, or "not
 yet") so it can come up again. `/secrets` lists each secret's status, and
 `/reveal <id>` unlocks one proactively (the NPC brings it up at the next
 natural moment).
@@ -264,9 +280,13 @@ copy one as a starting point:
 
 ```bash
 uv run npc run campaigns/mygame
+uv run npc                          # the next time: opens the last campaign
 ```
 
-| At the `gm>` prompt | Effect |
+The bar at the bottom shows who you are talking to, what they are doing, and
+whether a decision waits for you. Tab completes commands, names and secret ids.
+
+| At the prompt | Effect |
 |---|---|
 | **hold spacebar**, speak, release | player speaks to the NPC; it answers out loud |
 | press while the NPC is talking | interrupts the reply and starts recording (walkie-talkie style) |
@@ -274,7 +294,8 @@ uv run npc run campaigns/mygame
 | `/say Have you seen the raiders?` | typed in-character player line (no mic needed) |
 | `/npc korval` | switch which NPC you're talking to (`/npc` lists them) |
 | `/mood colder` | `friendlier`, `colder` or `frightened` until you change it (the same again: back to normal); `/mood wrap-up` ends the conversation with the next reply |
-| `/yes only the rough direction` / `/no` | answer a pending secret-reveal request, with an optional steer |
+| **F2** / **F3** / **F4** | reveal, not now or refuse, while the NPC asks about a secret |
+| `/reveal only the rough direction` / `/refuse` | the same with a note (`/yes` and `/no` work too) |
 | `/later` | dismiss a reveal request without deciding (it can come up again) |
 | `/secrets` | list the active NPC's gated secrets and their status |
 | `/reveal teleporter-key` | unlock a secret without waiting to be asked |

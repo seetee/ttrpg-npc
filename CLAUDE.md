@@ -19,9 +19,12 @@ uv run ruff check .
 uv run npc init|doctor|run <campaign-dir>     # scaffold / setup-check / play
 uv run npc doctor --fix <dir>      # also offer safe fixes (model pull, voice download); sudo fixes stay print-only
 uv run npc run <dir> --timings --overlay      # per-turn stage timings / OBS-overlay server
+uv run npc                         # open the current or last campaign
+uv run npc new "<sentence>" [dir]  # draft an NPC card
 uv run npc deck                    # add the Stream Deck page to StreamController (asks, never overwrites)
 uv run npc say <dir> "text"  /  npc transcribe <dir> file.wav   # debug TTS / STT
 uv run python scripts/probe_narration.py      # re-check the prompt against real Ollama after prompt/model changes
+uv run python scripts/compare_models.py A B   # blind test of two or more models
 uv run python scripts/probe_secrets.py        # re-check the secrets gate (markers, leaks) after locked_block/deny_note changes
 ```
 
@@ -41,6 +44,8 @@ Key seams (all Protocol-typed, faked in `tests/test_app_pipeline.py`):
 - `stt.py` / `tts.py` / `llm.py` — `Transcriber`, `Speaker`, and the LLM clients. `llm.py:make_llm_client` picks the backend from `[llm].backend`: native `OllamaClient` (default) or `OpenAICompatClient` for Jan/LM Studio/llama.cpp/vLLM (tested via httpx MockTransport in `test_llm.py`). `stt.py` preloads pip-installed CUDA libs and falls back to CPU if CUDA breaks; resamples non-16kHz input; `local_model_path` resolves cached models through faster-whisper itself and loads them BY PATH, so no start touches the network. `transcribe(clip, hotwords)` gets `app._hotwords()` — NPC names + `roster.campaign_names` (mid-sentence capitals from sheet/adventure/lore, NEVER secrets); it is the difference between 3/26 and 26/26 fantasy names. `OllamaClient._request` builds every request: `keep_alive` 1h, `think` off unless configured; `warm_up` (first item in the worker queue) preloads model + prompt with the SAME `num_ctx` (a different one makes Ollama reload), `release` hands the memory back at exit. Whisper hallucinates YouTube outros/subtitle credits on near-silence, so three guards protect the LLM: an energy gate in `app.py:_handle_utterance` (`AudioClip.dbfs()` vs `stt.silence_threshold_db`, skips whisper entirely), a per-segment `no_speech_prob` filter (`stt.py:join_segments`), and the `PHANTOM_PHRASES` blocklist (`looks_like_hallucination`, en+sv, fires only when the WHOLE transcript is phantom).
 
 Streaming replies (`[llm] stream = true`, the default): `chat_stream()` on both clients → `session/sentences.py:iter_sentences` regroups tokens into ≥25-char sentences → `strip_decoration` per sentence (empties skipped, so a leading `*bows*` is never spoken) → `tts.py:say_stream`, where synthesis (worker thread) runs up to 3 sentences ahead of playback (internal thread); `stop()` cancels both, so barge-in needs no special casing. History/transcript/`NpcReplied` get the whole cleaned reply AFTER the stream ends — after a barge-in, only the sentences the table heard. `NpcReplyChunk` events stream for overlays (CLI renders them as None). Connection failures retry only before the first token; a server that rejects streaming (`StreamingNotSupported`) falls back to non-streaming `chat()`.
+
+Terminal (`console.py`): prompt, status bar, F2–F4 (only while a secret is pending) and Tab completion, all fed by the one command table `app.COMMANDS`, which also builds `/help`. `/reveal` approves what is pending, but a single unknown word stays an error: a mistyped id must never reveal another secret. `npc new` (`create.py`): card drafting through `llm.chat_json` (Ollama structured output). The hint is drafted in its OWN request that sees only the secret; next to the rest of the card it drifted, and examples from a fantasy world were copied word for word. HTML comments in a sheet are stripped in `build_system_prompt` (GM-only, e.g. `Looks:`).
 
 Moods (`/mood`, `prompt.MOODS`) are a one-shot GM note after the player's line, added in `_respond_to_player` and never stored in history: in the system prompt, neither model acted on them.
 

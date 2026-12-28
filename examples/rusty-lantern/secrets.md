@@ -1,8 +1,8 @@
 # Secrets — Mera Vex
 
 Clues in this file are LOCKED: Mera sees only the `hint:` lines, never the
-text below them, until you approve a reveal at the table (`/yes`, `/no`,
-`/later` — add a note to steer, e.g. `/yes but only vaguely`).
+text below them, until you approve a reveal at the table (`/reveal`,
+`/refuse`, `/later` — add a note to steer, e.g. `/reveal but only vaguely`).
 
 ## dannic-poisoning
 hint: what really killed old Dannic, the previous innkeeper — she will only say it to people she trusts

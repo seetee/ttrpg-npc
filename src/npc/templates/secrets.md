@@ -3,8 +3,9 @@
 Clues in THIS file are locked: the NPC sees only the `hint:` lines, never the
 text below them, until you approve a reveal. When the players touch one of
 these topics the NPC stalls in character and you get a console prompt —
-answer `/yes` or `/no`, optionally with a steer, e.g.
-`/yes but only vaguely, she is scared` or `/no she lies and blames raiders`.
+answer `/reveal` or `/refuse`, optionally with a steer, e.g.
+`/reveal but only vaguely, she is scared` or
+`/refuse she lies and blames raiders`.
 `/secrets` lists them, `/reveal <id>` unlocks one proactively.
 
 Format: one `## id` per secret (lowercase-with-dashes), a required `hint:`

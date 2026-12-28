@@ -66,14 +66,14 @@ real Stream Deck, and the link in a current OBS.
 
 ## 1.4.0 — a terminal that explains itself, and NPCs from one sentence
 
-- [ ] The prompt and a status bar say what typing does and what waits for you
-- [ ] F2, F3 and F4 answer a secret request; Tab completes commands and names
-- [ ] `/reveal` alone approves, `/refuse` denies; `/yes` and `/no` keep working
-- [ ] `npc` alone opens the last campaign
-- [ ] `npc new "<one sentence>"` drafts a short character card to edit
-- [ ] The card replaces the sheet template; old sheets work unchanged
-- [ ] `npc init` suggests a model that fits the graphics card
-- [ ] `scripts/compare_models.py`, with a blind test
+- [x] The prompt and a status bar say what typing does and what waits for you
+- [x] F2, F3 and F4 answer a secret request; Tab completes commands and names
+- [x] `/reveal` alone approves, `/refuse` denies; `/yes` and `/no` keep working
+- [x] `npc` alone opens the last campaign
+- [x] `npc new "<one sentence>"` drafts a short character card to edit
+- [x] The card replaces the sheet template; old sheets work unchanged
+- [x] `npc init` suggests a model that fits the graphics card
+- [x] `scripts/compare_models.py`, with a blind test
 
 ## 1.5.0 — the web panel
 
