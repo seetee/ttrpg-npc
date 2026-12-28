@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] — 2026-12-28
+
+### Added
+
+- Whisper is told which names to expect: the NPCs, and people and places from
+  the character sheet, adventure notes and lore. In a test with synthetic speech
+  it got 26 of 26 made-up names right, up from 3. Names from `secrets.md` are
+  never used.
+- `[audio] microphone` picks a microphone by a part of its name, and
+  `npc doctor` lists the names when it does not match.
+- `[audio] cues`, off by default: short tones for "listening", "heard you" and
+  "try again", so nobody has to watch the terminal.
+
+### Changed
+
+- `npc doctor` also checks that the microphone can record at 16 kHz.
+- The README recommends `gemma4:12b` for GPUs with 12 GB or more.
+
 ## [1.1.0] — 2026-12-28
 
 ### Added

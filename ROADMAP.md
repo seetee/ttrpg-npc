@@ -57,6 +57,11 @@
   `npc`), `v1.0.0` git tag, `CHANGELOG.md`, `CONTRIBUTING.md`,
   `npc --version`.
 
+### v1.0.2 – v1.2.0
+
+- **Nothing lost, nothing leaked** ✓, **fast and accessible** ✓, **better
+  hearing and feel** ✓ — see `PLAN.md` and `CHANGELOG.md`.
+
 ## Possible future work
 
 - **Silero VAD upgrade** — drop-in replacement for the energy VAD inside
