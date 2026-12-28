@@ -386,7 +386,7 @@ whether the NPC listens, thinks or speaks. Reveal, Not now and Refuse stay blank
 until a secret is waiting for your decision. Stop silences the NPC, or drops a
 recording you started by mistake.
 
-Moods work best with `gemma4:12b`. `qwen2.5:7b-instruct` manages friendlier and
+Moods work best with `gemma4:12b` and `gemma4:e4b`. `qwen2.5:7b-instruct` manages friendlier and
 colder, but is rarely frightened.
 
 ### The panel
