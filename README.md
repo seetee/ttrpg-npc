@@ -147,6 +147,25 @@ automatically on the first run; after that you're fully offline.
 you (pull the Ollama model, download the Piper voice) after a `[y/N]` prompt.
 Anything needing sudo stays copy-paste-only.
 
+### 5. A model that fits your computer
+
+```bash
+npc tune
+```
+
+Run it once per computer. It measures how long your players wait for the first
+words, and checks that the model stays in character, speaks English, and asks
+you before it tells a secret. It asks before every download, and says so when no
+model is good enough.
+
+The choice is saved in `~/.config/npc/config.toml` and applies to every campaign
+on that computer, so you can copy a campaign to a laptop without bringing a model
+the laptop can't run. The file has the same format as a campaign's `config.toml`,
+which wins where both set something.
+
+How well a model *writes* is for you to judge:
+`uv run python scripts/compare_models.py <model> <model>` is a blind test.
+
 ## Creating your NPC
 
 ```bash

@@ -71,7 +71,8 @@ def run_checks(config: Config, deep: bool = False) -> list[CheckResult]:
 
         checks.append(CheckResult(
             "LLM model", has, detail=detail, hard=True,
-            fix=(f"ollama pull {config.llm.model}" if is_ollama else
+            fix=(f"ollama pull {config.llm.model}   # or let npc tune choose one"
+                 if is_ollama else
                  "download/load the model in your LLM app, or set [llm] model in "
                  "config.toml to one of the available names"),
             fixer=fix_model if is_ollama else None,

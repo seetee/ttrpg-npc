@@ -21,6 +21,7 @@ uv run npc doctor --fix <dir>      # also offer safe fixes (model pull, voice do
 uv run npc run <dir> --timings --overlay      # per-turn stage timings / OBS-overlay server
 uv run npc                         # open the current or last campaign
 uv run npc new "<sentence>" [dir]  # draft an NPC card
+uv run npc tune                    # find the model that fits this computer
 uv run npc deck                    # add the Stream Deck page to StreamController (asks, never overwrites)
 uv run npc say <dir> "text"  /  npc transcribe <dir> file.wav   # debug TTS / STT
 uv run python scripts/probe_narration.py      # re-check the prompt against real Ollama after prompt/model changes
@@ -46,6 +47,8 @@ Key seams (all Protocol-typed, faked in `tests/test_app_pipeline.py`):
 Streaming replies (`[llm] stream = true`, the default): `chat_stream()` on both clients → `session/sentences.py:iter_sentences` regroups tokens into ≥25-char sentences → `strip_decoration` per sentence (empties skipped, so a leading `*bows*` is never spoken) → `tts.py:say_stream`, where synthesis (worker thread) runs up to 3 sentences ahead of playback (internal thread); `stop()` cancels both, so barge-in needs no special casing. History/transcript/`NpcReplied` get the whole cleaned reply AFTER the stream ends — after a barge-in, only the sentences the table heard. `NpcReplyChunk` events stream for overlays (CLI renders them as None). Connection failures retry only before the first token; a server that rejects streaming (`StreamingNotSupported`) falls back to non-streaming `chat()`.
 
 Terminal (`console.py`): prompt, status bar, F2–F4 (only while a secret is pending) and Tab completion, all fed by the one command table `app.COMMANDS`, which also builds `/help`. `/reveal` approves what is pending, but a single unknown word stays an error: a mistyped id must never reveal another secret. `npc new` (`create.py`): card drafting through `llm.chat_json` (Ollama structured output). The hint is drafted in its OWN request that sees only the secret; next to the rest of the card it drifted, and examples from a fantasy world were copied word for word. HTML comments in a sheet are stripped in `build_system_prompt` (GM-only, e.g. `Looks:`).
+
+`npc tune` (`tune.py`): the wait is measured through real Whisper, model and Piper without audio devices, and Whisper stays loaded because it shares the GPU with the model in play. The secrets scenarios live here; `scripts/probe_secrets.py` reuses them. False alarms are judged mid-conversation (`unrelated-warm`), since a cold first line is the worst case. The choice goes to `config.COMPUTER_CONFIG`, which `load_config` puts UNDER the campaign's file; tests replace that path for every test (`conftest.py`).
 
 Moods (`/mood`, `prompt.MOODS`) are a one-shot GM note after the player's line, added in `_respond_to_player` and never stored in history: in the system prompt, neither model acted on them.
 

@@ -79,6 +79,28 @@ real Stream Deck, and the link in a current OBS.
 
 - [x] One page with the same buttons, the full hint and a card editor, as a PWA
 
+## 1.6.0 — a model that fits the computer
+
+`npc tune`, once per computer: finds the best tested model that is fast enough
+and does the job, or says that none does.
+
+- [x] Settings per computer in `~/.config/npc/config.toml`; a campaign's own win
+- [x] The probes move to `src/npc/tune.py`; the scripts use the same code
+- [x] The wait, without microphone or loudspeaker: test line → Whisper → first
+      sentence → Piper. Under 2 s is good, over 4 s fails
+- [x] The job, 10 runs each: no secret text, asks about a `hesitate` secret (8),
+      false alarms in an ongoing conversation (at most 1), English and in
+      character (9). `deflect` is shown, but does not decide
+- [x] The dialog: asks before each download, stops at the first model that passes
+- [x] `npc init` stops writing a model into the campaign, and points to `npc tune`
+- [ ] Shortlist from tests of `gemma4` 12b, e4b, e2b, `ministral-3` 8b, 3b,
+      `qwen3.5` 9b, 4b and `qwen2.5` 7b
+- [ ] Try it on a laptop
+
+Left out: judging prose (`scripts/compare_models.py` does that, with you as the
+judge), changing models during play, deleting models, and downloads for Jan or
+LM Studio.
+
 ## Left out
 
 An OBS dock (not possible on Wayland), our own StreamController plugin, music and

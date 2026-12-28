@@ -171,22 +171,13 @@ def test_version_flag(capsys):
     assert capsys.readouterr().out.strip() == f"npc {__version__}"
 
 
-# ---------- init suggests a model, npc remembers the campaign ----------
+# ---------- init points to npc tune, npc remembers the campaign ----------
 
-def test_wizard_suggests_the_bigger_model_only_where_it_fits(tmp_path, monkeypatch):
-    from npc import cli
-
-    monkeypatch.setattr(cli, "gpu_memory_mb", lambda: 12288)
-    run_init_wizard(tmp_path / "big", ask=Script("", "y"), out=lambda s: None)
-    assert load_config(tmp_path / "big").llm.model == "gemma4:12b"
-    run_init_wizard(tmp_path / "no", ask=Script("", "n"), out=lambda s: None)
-    assert load_config(tmp_path / "no").llm.model == "qwen2.5:7b-instruct"
-
-    monkeypatch.setattr(cli, "gpu_memory_mb", lambda: 8192)
-    script = Script("")
-    run_init_wizard(tmp_path / "small", ask=script, out=lambda s: None)
-    assert len(script.prompts) == 1  # only the name
-    assert load_config(tmp_path / "small").llm.model == "qwen2.5:7b-instruct"
+def test_wizard_leaves_the_model_to_npc_tune(tmp_path):
+    out = []
+    run_init_wizard(tmp_path / "new", ask=Script(""), out=out.append)
+    assert "npc tune" in "\n".join(out)
+    assert 'model = "gemma' not in (tmp_path / "new" / "config.toml").read_text()
 
 
 def test_npc_alone_opens_this_campaign_or_the_last_one(campaign, tmp_path, monkeypatch, capsys):

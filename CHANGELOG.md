@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `npc tune` finds a model that fits the computer: it measures the wait and
+  tests character and secrets, and says so when nothing is good enough.
+- `~/.config/npc/config.toml` holds settings for one computer, for every
+  campaign. A campaign's own `config.toml` still wins.
+
+### Changed
+
+- `npc init` no longer writes a model into the campaign; `npc tune` chooses it.
+
 ## [1.5.0] — 2026-12-28
 
 ### Added
