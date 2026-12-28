@@ -249,18 +249,24 @@ def cmd_run(args) -> int:
 
     transcriber = recorder = None
     if not ({"Whisper model", "Audio input", "Push-to-talk"} & failed_soft):
-        from .audio.recorder import PushToTalkRecorder, VadRecorder
+        from .audio.recorder import (
+            PushToTalkRecorder,
+            VadRecorder,
+            select_microphone,
+        )
         from .stt import WhisperTranscriber
 
+        microphone = select_microphone(config.audio.microphone)
         print("Loading whisper model…")
         transcriber = WhisperTranscriber(config.stt.model, config.stt.language,
                                          config.stt.device)
         if config.hotkey.mode == "tap":
             recorder = VadRecorder(threshold_db=config.stt.silence_threshold_db,
                                    silence_seconds=config.stt.vad_silence_seconds,
-                                   max_seconds=config.stt.vad_max_seconds)
+                                   max_seconds=config.stt.vad_max_seconds,
+                                   device=microphone)
         else:
-            recorder = PushToTalkRecorder()
+            recorder = PushToTalkRecorder(device=microphone)
     else:
         print("! voice input disabled this session (see FAILs above); /say still works")
 

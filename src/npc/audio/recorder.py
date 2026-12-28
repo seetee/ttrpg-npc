@@ -8,6 +8,9 @@ safety cap) ends the utterance. Nothing downstream cares which one runs.
 
 from __future__ import annotations
 
+import json
+import os
+import subprocess
 import threading
 from dataclasses import dataclass
 from typing import Callable, Protocol
@@ -35,6 +38,33 @@ class AudioClip:
             return float("-inf")
         rms = float(np.sqrt(np.mean(self.to_float32() ** 2)))
         return 20 * float(np.log10(rms)) if rms > 0 else float("-inf")
+
+
+def sound_server_microphones() -> dict[str, str]:
+    """{source name: description} from PipeWire/PulseAudio, {} without one."""
+    try:
+        out = subprocess.run(["pactl", "-f", "json", "list", "sources"],
+                             capture_output=True, check=True, timeout=5).stdout
+        return {s["name"]: s["description"] for s in json.loads(out)
+                if not s["name"].endswith(".monitor")}  # monitors record the speakers
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError):
+        return {}
+
+
+def select_microphone(wanted: str) -> str | None:
+    """The device to record from, for a part of a microphone's name. A desktop's
+    sound server holds the hardware, so opening it directly fails; the server
+    takes the choice from PULSE_SOURCE instead (this process only)."""
+    if not wanted:
+        return None
+    matches = [name for name, description in sound_server_microphones().items()
+               if wanted.lower() in f"{name} {description}".lower()]
+    if not matches:
+        return wanted
+    if len(matches) > 1:
+        raise ValueError(f"{wanted!r} matches more than one microphone")
+    os.environ["PULSE_SOURCE"] = matches[0]
+    return "pulse"
 
 
 class Recorder(Protocol):

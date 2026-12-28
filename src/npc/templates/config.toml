@@ -32,6 +32,11 @@
 # vad_silence_seconds = 1.2         # tap mode: this much trailing silence ends a recording
 # vad_max_seconds = 30              # tap mode: hard cap on one utterance
 
+[audio]
+# microphone = ""                   # part of the device name, e.g. "UMC404HD"; empty = system default
+#                                   # (a wrong name makes npc doctor list the ones you have)
+# cues = false                      # true = short tones: listening, heard you, try again
+
 [tts]
 # voice = "en_GB-alba-medium"       # Piper voice (Alba, British English)
 # voices_dir = "~/.local/share/npc/voices"
