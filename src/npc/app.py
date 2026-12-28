@@ -47,8 +47,14 @@ from .events import (
     VoiceUnavailable,
     print_event,
 )
-from .llm import StreamingNotSupported
-from .roster import CharacterSlot, discover_character_files, load_slot, render_turns
+from .llm import SUMMARIZER_SYSTEM, StreamingNotSupported
+from .roster import (
+    CharacterSlot,
+    discover_character_files,
+    load_slot,
+    next_chunk,
+    render_turns,
+)
 from .session.logbook import Transcript
 from .session.lore import estimate_tokens, suggest_num_ctx
 from .session.prompt import (
@@ -236,7 +242,12 @@ class NPCApp:
                                         name="npc-worker")
         self._worker.start()
 
-    def shutdown(self, summarize: bool) -> None:
+    @property
+    def has_unsaved_turns(self) -> bool:
+        return any(s.dirty and s.player_turns > 0 for s in self.roster.values())
+
+    def shutdown(self, summarize: bool) -> bool:
+        """Returns False when the summary failed; calling again retries it."""
         self._queue.put(None)
         if self._worker is not None:
             self._worker.join(timeout=120)
@@ -245,14 +256,14 @@ class NPCApp:
                 # logbook from this thread while the worker might
                 self._emit(ErrorOccurred(
                     "a turn is still running; skipping the final summary — "
-                    "run /save next session or edit logbook.md by hand"))
-                return
+                    "the transcript is safe in sessions/"))
+                return not summarize
         if summarize:
             if any(slot.player_turns > 0 for slot in self.roster.values()):
                 self._emit(SessionEnding())
-                self._write_logbook_entries("end")
-            else:
-                self._emit(Info("[nothing happened this session — logbook unchanged]"))
+                return self._write_logbook_entries("end")
+            self._emit(Info("[nothing happened this session — logbook unchanged]"))
+        return True
 
     # ---------- events & state ----------
 
@@ -422,8 +433,7 @@ class NPCApp:
                 elif kind == "unlock":
                     self._unlock_secret(payload)
                 elif kind == "save":
-                    if any(s.dirty and s.player_turns > 0
-                           for s in self.roster.values()):
+                    if self.has_unsaved_turns:
                         self._write_logbook_entries("save")
                     else:
                         self._emit(Info("[nothing to save yet]"))
@@ -855,17 +865,43 @@ class NPCApp:
         self._speakers[voice] = speaker
         return speaker
 
-    def _write_logbook_entries(self, kind) -> None:
+    def _write_logbook_entries(self, kind) -> bool:
         """Summarize every NPC with unsummarized turns into THEIR OWN logbook
         (strict per-NPC memory) — each from their own turn buffer, so an NPC
-        never learns what players told someone else."""
+        never learns what players told someone else. One NPC's failure never
+        costs another its summary. Returns False if any failed."""
+        ok = True
         for slot in self.roster.values():
             if slot.player_turns == 0 or not slot.dirty:
                 continue
-            body = self.llm.summarize_session(
-                render_turns(slot.turns),
-                slot.logbook.tail(self.config.logbook_sessions_in_prompt),
-            )
-            slot.logbook.upsert_entry(self.session_no, date.today().isoformat(), body)
+            try:
+                self._summarize_slot(slot)
+            except Exception as e:
+                ok = False
+                self._emit(ErrorOccurred(f"no summary written for {slot.name}: {e}"))
+                continue
             slot.dirty = False
             self._emit(LogbookWritten(str(slot.logbook.path), kind))
+        return ok
+
+    def _summarize_slot(self, slot: CharacterSlot) -> None:
+        """Fold the new turns into this session's logbook entry, in pieces
+        that fit the context window: the server silently drops whatever does
+        not fit, and the NPC would forget the evening. Turns leave the buffer
+        only once they are on disk, so a failure can be retried."""
+        # 3 chars/token, not estimate_tokens' 4: Swedish runs denser
+        window = (self.config.llm.num_ctx or 4096) * 3
+        background = slot.logbook.tail(self.config.logbook_sessions_in_prompt,
+                                       before=self.session_no)[-window // 6:]
+        while slot.turns:
+            so_far = slot.logbook.entry(self.session_no)
+            room = (window - len(SUMMARIZER_SYSTEM) - len(background)
+                    - len(so_far) - 3000)  # the updated summary itself
+            room = max(room, window // 6)
+            count = next_chunk(slot.turns, room)
+            # shortcut: one turn longer than the room is cut short; split it if
+            # anyone ever talks for five minutes without letting go of the key
+            text = render_turns(slot.turns[:count])[:room]
+            body = self.llm.summarize_session(text, background, so_far)
+            slot.logbook.upsert_entry(self.session_no, date.today().isoformat(), body)
+            del slot.turns[:count]

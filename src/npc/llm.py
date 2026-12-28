@@ -24,6 +24,11 @@ references — never copy, repeat, or re-summarize anything from them. Every
 statement in your summary must be grounded in the CURRENT session transcript.
 A short session gets a short summary; never pad it with old material. Reply
 with ONLY the summary body, no heading, no preamble.
+
+If a SUMMARY SO FAR is given, it covers the earlier part of this same session.
+Return ONE updated summary of the whole session: keep every earlier highlight
+and every thread that is still open, add what the new transcript brings, and
+update the location and NPC state. Highlights may then run to 12 bullets.
 """
 
 # every alias points at the same OpenAI-compatible client
@@ -111,11 +116,15 @@ class _ChatClient:
         return LlmError(
             f"cannot reach the LLM server at {self.host} — {self._server_hint}")
 
-    def summarize_session(self, transcript: str, logbook_tail: str) -> str:
+    def summarize_session(self, transcript: str, logbook_tail: str,
+                          so_far: str = "") -> str:
         prompt = ""
         if logbook_tail.strip():
             prompt += ("Previous logbook entries (background ONLY — do not "
                        f"repeat these):\n\n{logbook_tail.strip()}\n\n---\n\n")
+        if so_far.strip():
+            prompt += ("SUMMARY SO FAR (earlier part of the CURRENT session — keep "
+                       f"its content):\n\n{so_far.strip()}\n\n---\n\n")
         prompt += ("CURRENT session transcript (summarize ONLY this):\n\n"
                    f"{transcript.strip()}")
         return self.chat(SUMMARIZER_SYSTEM, [{"role": "user", "content": prompt}])

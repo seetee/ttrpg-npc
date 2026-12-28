@@ -317,7 +317,7 @@ def cmd_run(args) -> int:
     print("\n" + quickstart(app, config, voice_on=recorder is not None) + "\n")
 
     action = _run_repl(app, config, ptt_enabled=recorder is not None)
-    app.shutdown(summarize=(action == "end"))  # end-of-session events still broadcast
+    end_session(app, action)  # end-of-session events still broadcast
     if overlay is not None:
         overlay.stop()
     print("Farewell.")
@@ -420,7 +420,7 @@ def _run_repl(app, config, ptt_enabled: bool) -> str:
                 try:
                     line = session.prompt()
                 except (EOFError, KeyboardInterrupt):
-                    return "quit"
+                    return "interrupt"
                 action = app.handle_line(line)
                 if action != "ok":
                     return action

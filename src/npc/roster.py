@@ -154,3 +154,14 @@ def resolve_npc(roster: dict[str, CharacterSlot],
 def render_turns(turns: list[tuple[str, str]]) -> str:
     """Per-NPC summarizer input, in the same shape as the session transcript."""
     return "\n\n".join(f"**{speaker}:** {text}" for speaker, text in turns)
+
+
+def next_chunk(turns: list[tuple[str, str]], max_chars: int) -> int:
+    """How many leading turns fit in one summarizer request (always at least
+    one, so an oversized turn can never stall the summary)."""
+    size = 0
+    for i, turn in enumerate(turns):
+        size += len(render_turns([turn])) + 2
+        if size > max_chars:
+            return max(i, 1)
+    return len(turns)

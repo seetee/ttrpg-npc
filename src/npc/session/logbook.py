@@ -13,6 +13,11 @@ from ..config import read_text
 _SESSION_HEADING = re.compile(r"^## Session (\d+)\b", re.MULTILINE)
 
 
+def _section_pattern(session_no: int) -> re.Pattern[str]:
+    return re.compile(rf"^## Session {session_no}\b.*?(?=^## Session \d+\b|\Z)",
+                      re.MULTILINE | re.DOTALL)
+
+
 def _atomic_write(path: Path, text: str) -> None:
     """Write via temp file + rename so a crash can never truncate the file."""
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
@@ -49,9 +54,17 @@ class Logbook:
         numbers = [int(m) for m in _SESSION_HEADING.findall(self._read())]
         return max(numbers, default=0) + 1
 
-    def tail(self, n_sessions: int) -> str:
-        """The last n `## Session` sections, verbatim."""
+    def entry(self, session_no: int) -> str:
+        """One session's summary body, "" if it has none yet."""
+        match = _section_pattern(session_no).search(self._read())
+        return match.group().partition("\n")[2].strip() if match else ""
+
+    def tail(self, n_sessions: int, before: int | None = None) -> str:
+        """The last n `## Session` sections, verbatim; `before` leaves out
+        that session number (the one being summarized)."""
         text = self._read()
+        if before is not None:
+            text = _section_pattern(before).sub("", text)
         starts = [m.start() for m in _SESSION_HEADING.finditer(text)]
         if not starts:
             return ""
@@ -65,10 +78,7 @@ class Logbook:
         section = f"{heading}\n\n{body.strip()}\n"
         text = self._read()
 
-        pattern = re.compile(
-            rf"^## Session {session_no}\b.*?(?=^## Session \d+\b|\Z)",
-            re.MULTILINE | re.DOTALL,
-        )
+        pattern = _section_pattern(session_no)
         if pattern.search(text):
             # lambda: section is literal text, not a replacement template
             # (a "\1" or stray backslash in LLM output must not be expanded)
