@@ -40,7 +40,7 @@ def test_no_new_recording_while_a_barge_in_is_transcribed(config):
             interrupted.wait(5)
 
     class SlowTranscriber(FakeTranscriber):
-        def transcribe(self, clip):
+        def transcribe(self, clip, hotwords=""):
             transcribing.set()
             go_on.wait(5)
             return ""

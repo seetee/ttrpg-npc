@@ -221,6 +221,7 @@ def cmd_say(args) -> int:
 
 def cmd_run(args) -> int:
     from .app import NPCApp
+    from .audio.cues import play_cue
     from .doctor import print_report, run_checks
     from .events import NpcSwitched, TurnCompleted, format_timings, print_event
     from .llm import make_llm_client
@@ -249,29 +250,37 @@ def cmd_run(args) -> int:
 
     transcriber = recorder = None
     if not ({"Whisper model", "Audio input", "Push-to-talk"} & failed_soft):
-        from .audio.recorder import PushToTalkRecorder, VadRecorder
+        from .audio.recorder import (
+            PushToTalkRecorder,
+            VadRecorder,
+            select_microphone,
+        )
         from .stt import WhisperTranscriber
 
+        microphone = select_microphone(config.audio.microphone)
         print("Loading whisper model…")
         transcriber = WhisperTranscriber(config.stt.model, config.stt.language,
                                          config.stt.device)
         if config.hotkey.mode == "tap":
             recorder = VadRecorder(threshold_db=config.stt.silence_threshold_db,
                                    silence_seconds=config.stt.vad_silence_seconds,
-                                   max_seconds=config.stt.vad_max_seconds)
+                                   max_seconds=config.stt.vad_max_seconds,
+                                   device=microphone)
         else:
-            recorder = PushToTalkRecorder()
+            recorder = PushToTalkRecorder(device=microphone)
     else:
         print("! voice input disabled this session (see FAILs above); /say still works")
 
-    speaker = make_speaker = None
-    if "Piper voice" not in failed_soft and "Audio output" not in failed_soft:
+    speaker = make_speaker = player = None
+    if "Audio output" not in failed_soft:
         from .audio.player import AudioPlayer
+
+        # ONE AudioPlayer for every voice and cue: its persistent output stream
+        # is what keeps the ALSA PipeWire plugin's close bug out of sessions
+        player = AudioPlayer()
+    if player is not None and "Piper voice" not in failed_soft:
         from .tts import PiperSpeaker
 
-        # ONE AudioPlayer for every voice: its persistent output stream is
-        # what keeps the ALSA PipeWire plugin's close bug out of sessions
-        player = AudioPlayer()
         speaker = PiperSpeaker(config.tts.voice_path, player=player)
 
         def make_speaker(voice_path, _player=player):
@@ -284,6 +293,11 @@ def cmd_run(args) -> int:
 
     def on_event(event):
         print_event(event)
+        broadcast(event)
+        if config.audio.cues and player is not None:
+            play_cue(player, event)  # last: it blocks for a moment and may fail
+
+    def broadcast(event):
         if args.timings and isinstance(event, TurnCompleted):
             print(format_timings(event))
         if overlay is None or type(event).dm_only:

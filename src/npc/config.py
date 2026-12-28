@@ -34,6 +34,12 @@ class SttConfig:
 
 
 @dataclass
+class AudioConfig:
+    microphone: str = ""  # part of the device name; "" = system default
+    cues: bool = False  # short tones: listening, heard you, did not work
+
+
+@dataclass
 class TtsConfig:
     voice: str = "en_GB-alba-medium"
     voices_dir: str = str(DEFAULT_VOICES_DIR)
@@ -68,6 +74,7 @@ class Config:
     campaign_dir: Path
     llm: LlmConfig = field(default_factory=LlmConfig)
     stt: SttConfig = field(default_factory=SttConfig)
+    audio: AudioConfig = field(default_factory=AudioConfig)
     tts: TtsConfig = field(default_factory=TtsConfig)
     hotkey: HotkeyConfig = field(default_factory=HotkeyConfig)
     overlay: OverlayConfig = field(default_factory=OverlayConfig)
@@ -142,6 +149,7 @@ def load_config(campaign_dir: Path) -> Config:
         campaign_dir=campaign_dir,
         llm=section(LlmConfig, "llm"),
         stt=section(SttConfig, "stt"),
+        audio=section(AudioConfig, "audio"),
         tts=section(TtsConfig, "tts"),
         hotkey=section(HotkeyConfig, "hotkey"),
         overlay=section(OverlayConfig, "overlay"),
@@ -161,6 +169,12 @@ def load_config(campaign_dir: Path) -> Config:
     if not isinstance(config.llm.think, bool):
         raise ConfigError(f"{toml_path}: llm.think must be true or false, "
                           f"got {config.llm.think!r}")
+    if not isinstance(config.audio.microphone, str):
+        raise ConfigError(f"{toml_path}: audio.microphone must be a name in "
+                          f"quotes, got {config.audio.microphone!r}")
+    if not isinstance(config.audio.cues, bool):
+        raise ConfigError(f"{toml_path}: audio.cues must be true or false, "
+                          f"got {config.audio.cues!r}")
     for key, value in config.tts.voices.items():
         if not isinstance(value, str):
             raise ConfigError(f"{toml_path}: [tts.voices] entries must be "

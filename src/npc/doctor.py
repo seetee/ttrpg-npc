@@ -121,12 +121,12 @@ def run_checks(config: Config, deep: bool = False) -> list[CheckResult]:
     try:
         import sounddevice as sd
 
-        for kind in ("input", "output"):
-            try:
-                dev = sd.query_devices(kind=kind)
-                checks.append(CheckResult(f"Audio {kind}", True, detail=dev["name"]))
-            except Exception as e:
-                checks.append(CheckResult(f"Audio {kind}", False, detail=str(e)))
+        checks.append(microphone_check(config, sd))
+        try:
+            dev = sd.query_devices(kind="output")
+            checks.append(CheckResult("Audio output", True, detail=dev["name"]))
+        except Exception as e:
+            checks.append(CheckResult("Audio output", False, detail=str(e)))
     except Exception as e:
         checks.append(CheckResult(
             "Audio subsystem", False, detail=str(e),
@@ -150,6 +150,32 @@ def run_checks(config: Config, deep: bool = False) -> list[CheckResult]:
         ))
 
     return checks
+
+
+def microphone_check(config: Config, sd) -> CheckResult:
+    """The configured microphone exists AND can record what whisper needs —
+    some raw hardware devices refuse 16 kHz mono."""
+    from .audio.recorder import (
+        SAMPLE_RATE,
+        select_microphone,
+        sound_server_microphones,
+    )
+
+    wanted = config.audio.microphone
+    try:
+        device = select_microphone(wanted)
+        name = wanted or sd.query_devices(kind="input")["name"]
+        sd.check_input_settings(device=device, channels=1, dtype="int16",
+                                samplerate=SAMPLE_RATE)
+        return CheckResult("Audio input", True, detail=name)
+    except Exception as e:
+        names = list(sound_server_microphones().values()) or [
+            d["name"] for d in sd.query_devices() if d["max_input_channels"] > 0]
+        return CheckResult(
+            "Audio input", False, detail=str(e),
+            fix=("set microphone under [audio] in config.toml to a part of one of "
+                 f"these names, or remove it for the system default: {'; '.join(names)}"
+                 if names else "connect a microphone"))
 
 
 def npc_voice_checks(config: Config) -> list[CheckResult]:

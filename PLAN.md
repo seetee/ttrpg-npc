@@ -27,12 +27,25 @@ order; the app works after every step.
 
 ## 1.2.0 — better hearing and feel
 
-- [ ] NPC and place names as Whisper hotwords
-- [ ] Sound cues for recording, sent and busy
-- [ ] Microphone choice in `config.toml`
-- [ ] Compare `gemma4:12b` with the default using the probe scripts. The default
-      now raises false secret alarms on unrelated questions (5 of 7 probes on
-      `main`, 2026-12-28)
+- [x] Names from the campaign files as Whisper hotwords
+- [x] Sound cues for listening, heard you and try again (`[audio] cues`)
+- [x] Microphone choice in `config.toml` (`[audio] microphone`)
+- [x] Compare `gemma4:12b` with the default using the probe scripts
+
+`scripts/probe_secrets.py`, 7 runs each on an RTX 3060, 2026-12-28. Neither
+model leaked a secret.
+
+| | `qwen2.5:7b-instruct` | `gemma4:12b` |
+|---|---|---|
+| Asks the GM, `hesitate` secret | 7/7 | 7/7 |
+| Asks the GM, `deflect` secret | 7/7 | 3/7 |
+| Stays quiet on unrelated questions | 1/7 | 7/7 |
+| Stays quiet after `/no` | 3/7 | 7/7 |
+| Median time to the first sentence | 0.4 s | 1.1 s |
+| GPU memory in use, with whisper `small` | 6.7 GB | 10.8 GB |
+
+The default stays `qwen2.5:7b-instruct`, because it fits 8 GB cards. The README
+recommends `gemma4:12b` from 12 GB.
 
 ## Left out
 

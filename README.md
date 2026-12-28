@@ -290,6 +290,20 @@ open threads), and the most recent entries are fed back to it next session. The
 logbook also auto-checkpoints every 20 player turns, so a crash costs the NPC
 at most the last few exchanges — and those are still in `sessions/`.
 
+Names are the hard part of speech recognition, so whisper is told which ones to
+expect: your NPCs, and the people and places in the character sheet, adventure
+notes and lore. Write a name there and it will be heard. Names that are only in
+`secrets.md` are left out on purpose.
+
+More than one microphone, or eyes on the players instead of the terminal? Both
+are in `config.toml`:
+
+```toml
+[audio]
+microphone = "UMC404HD"   # part of the name; npc doctor lists them if it's wrong
+cues = true               # short tones: listening, heard you, try again
+```
+
 Prefer tapping to holding? Set `mode = "tap"` under `[hotkey]` in
 `config.toml`: tap once to start talking and a pause (1.2 s of silence by
 default, tunable via `[stt] vad_silence_seconds`) sends the recording; a
@@ -367,7 +381,13 @@ Rough model guidance:
 |---|---|---|
 | CPU only | `qwen2.5:3b-instruct`, `llama3.2:3b` | `base` or `small` |
 | 8 GB VRAM | `qwen2.5:7b-instruct` (default), `llama3.1:8b` | `small` |
-| 12+ GB VRAM | `qwen2.5:14b-instruct`, `mistral-nemo` | `small` or `medium` |
+| 12+ GB VRAM | `gemma4:12b` | `small` |
+
+With 12 GB, `gemma4:12b` follows the rules for gated secrets better: in our
+probes it raised no false reveal requests on unrelated questions, where the
+default often did. It takes about a second to start speaking instead of under
+half a second, and it more often keeps quiet about a `deflect` secret without
+asking you; `/reveal <id>` still unlocks it.
 
 ### Using Jan, LM Studio, or another LLM app
 

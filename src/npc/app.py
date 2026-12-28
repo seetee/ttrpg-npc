@@ -50,6 +50,7 @@ from .events import (
 from .llm import SUMMARIZER_SYSTEM, StreamingNotSupported
 from .roster import (
     CharacterSlot,
+    campaign_names,
     discover_character_files,
     load_slot,
     next_chunk,
@@ -232,6 +233,7 @@ class NPCApp:
                  != (self.config.llm.timeout_seconds, self.config.llm.retries)),
                 ("llm.api_key", new.llm.api_key != self.config.llm.api_key),
                 ("[stt]", new.stt != self.config.stt),
+                ("[audio]", new.audio != self.config.audio),
                 ("[tts]", new.tts != self.config.tts),
                 ("[hotkey]", new.hotkey != self.config.hotkey),
                 ("[overlay]", new.overlay != self.config.overlay),
@@ -472,7 +474,7 @@ class NPCApp:
                     "stt.silence_threshold_db (e.g. -55) in config.toml]"))
             return
         t0 = time.perf_counter()
-        text = self.transcriber.transcribe(clip)
+        text = self.transcriber.transcribe(clip, self._hotwords())
         stt_seconds = time.perf_counter() - t0
         if not text:
             self._emit(HeardNothing())
@@ -482,6 +484,11 @@ class NPCApp:
             return
         self._emit(PlayerSpoke(text))
         self._respond_to_player(text, stt_seconds=stt_seconds)
+
+    def _hotwords(self) -> str:
+        slot = self.active  # secrets stay out: a transcript must not hint at them
+        return ", ".join([s.name for s in self.roster.values()] + campaign_names(
+            slot.character, self.adventure, *(f.text for f in slot.lore)))
 
     def _system_prompt(self, slot: CharacterSlot) -> str:
         return build_system_prompt(
