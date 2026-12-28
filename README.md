@@ -346,8 +346,8 @@ Two optional flags on `npc run`:
 
 ### Stream Deck and OBS
 
-While `npc run` is running, open <http://127.0.0.1:8766>. The page there walks
-you through both, once:
+While `npc run` is running, open <http://127.0.0.1:8766/setup>. The page there
+walks you through both, once:
 
 - **OBS:** drag one link into the OBS window, and the overlay is a source with
   the right name and size. The plate fades away after 8 quiet seconds, so your
@@ -369,6 +369,13 @@ recording you started by mistake.
 
 Moods work best with `gemma4:12b`. `qwen2.5:7b-instruct` manages friendlier and
 colder, but is rarely frightened.
+
+### The panel
+
+No Stream Deck, or do you want to read the whole hint before you decide? Open
+<http://127.0.0.1:8766>: the same buttons in a browser window, with the last
+exchange and the active NPC's card, which you can edit during play. Chromium can
+install it as an app. It works on this computer only, because it shows secrets.
 
 Scripts can use the same buttons. Only programs on this computer can reach them:
 

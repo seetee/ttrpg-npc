@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 
+PLAYER_PREFIX = 'PLAYER (spoken): "'
+
+
 class ConversationHistory:
     def __init__(self, limit: int = 30):
         self.limit = limit
         self._messages: list[dict[str, str]] = []
 
     def add_player(self, text: str) -> None:
-        self._append("user", f'PLAYER (spoken): "{text}"')
+        self._append("user", f'{PLAYER_PREFIX}{text}"')
 
     def add_ooc(self, text: str) -> None:
         self._append("user", f"GM NOTE (out-of-character): {text}")

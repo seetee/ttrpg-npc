@@ -1,6 +1,7 @@
 """The control API and the Stream Deck page."""
 
 import json
+import re
 from http.client import HTTPConnection
 
 import pytest
@@ -81,7 +82,7 @@ def test_websites_can_neither_read_nor_press(app, server, headers):
 
 
 @pytest.mark.parametrize("body", ["", "{", "[]", "{}", '{"button": "self-destruct"}',
-                                  '{"button": ["talk"]}', "x" * 2000])
+                                  '{"button": ["talk"]}', "x" * 300_000])
 def test_nonsense_is_refused_with_the_list_of_buttons(server, body):
     status, text = request(server, "POST", "/api/press", body)
     assert status == 400
@@ -160,9 +161,81 @@ def test_every_button_has_a_label(app):
 
 
 def test_setup_page(server):
-    assert "The overlay is off" in request(server, "GET", "/")[1]
+    assert "The overlay is off" in request(server, "GET", "/setup")[1]
     assert 'href="http://127.0.0.1:8765/?tv&amp;layer-name=NPC' in setup_page(
         "http://127.0.0.1:8765")
+
+
+# ---------- the panel ----------
+
+def test_panel_has_every_button_and_only_local_files(server):
+    page = request(server, "GET", "/")[1]
+    assert sorted(re.findall(r'data-button="([^"]+)"', page)) == sorted(BUTTONS)
+    for path in re.findall(r'(?:src|href)="([^"]+)"', page):
+        assert path.startswith("/") and request(server, "GET", path)[0] == 200, path
+
+
+def test_the_service_worker_never_stores_secrets(server):
+    worker = request(server, "GET", "/sw.js")[1]
+    shell = re.search(r"SHELL = \[(.*?)\]", worker)[1]
+    assert "api" not in shell
+    assert all(request(server, "GET", p)[0] == 200 for p in re.findall(r'"([^"]+)"', shell))
+
+
+def test_the_panel_decides_the_secret_it_shows(app, server):
+    with_pending_secret(app)
+    old = json.dumps({"button": "reveal", "secret": "seen-a-moment-ago"})
+    assert request(server, "POST", "/api/press", old)[0] == 409
+    drain(app)
+    assert app.active.pending_secret == "harbor-ledger"
+    now = json.dumps({"button": "reveal", "secret": "harbor-ledger"})
+    assert request(server, "POST", "/api/press", now)[0] == 200
+
+
+def test_state_has_the_last_exchange_without_gm_notes(app, server):
+    app.handle_line('/say He said "run" to me')
+    app.handle_line("be more hostile")
+    drain(app)
+    state = snapshot(app)
+    assert state["player"] == 'He said "run" to me'
+    assert state["reply"] == "Greetings, traveler."
+
+
+def save(server, card, text, **changes):
+    body = json.dumps({"stem": card["stem"], "before": card["text"], "text": text} | changes)
+    status, answer = request(server, "POST", "/api/card", body)
+    return status, json.loads(answer)
+
+
+def test_saving_a_card_applies_at_once(app, server):
+    card = json.loads(request(server, "GET", "/api/card")[1])
+    assert save(server, card, "# Vess the Åldrig\n\nA priest.\n")[0] == 200
+    assert app.active.path.read_text(encoding="utf-8") == "# Vess the Åldrig\n\nA priest.\n"
+    assert app.npc_name == "Vess the Åldrig"
+
+
+def test_a_card_changed_elsewhere_is_never_overwritten(app, server):
+    card = json.loads(request(server, "GET", "/api/card")[1])
+    app.active.path.write_text("# Mine\n")
+    status, answer = save(server, card, "# Theirs\n")
+    assert status == 409 and "changed somewhere else" in answer["error"]
+    assert app.active.path.read_text() == "# Mine\n"
+
+
+@pytest.mark.parametrize("text,changes,status", [
+    ("no name", {}, 409), ("", {}, 409), ("# A\n", {"stem": "../../evil"}, 409),
+    (["# A"], {}, 400)])
+def test_a_bad_card_changes_nothing(app, server, text, changes, status):
+    before = app.active.path.read_text()
+    card = json.loads(request(server, "GET", "/api/card")[1])
+    assert save(server, card, text, **changes)[0] == status
+    assert app.active.path.read_text() == before
+
+
+def test_websites_cannot_touch_the_card(server):
+    evil = {"Origin": "https://evil.example"}
+    assert request(server, "GET", "/api/card", **evil)[0] == 403
+    assert request(server, "POST", "/api/card", "{}", **evil)[0] == 403
 
 
 # ---------- npc deck ----------

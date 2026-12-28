@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] — 2026-12-28
+
+### Added
+
+- The panel at `http://127.0.0.1:8766`: the Stream Deck's buttons in a browser
+  window, with the full hint, the last exchange and an editor for the card. It
+  can be installed as an app, and works on this computer only.
+- A card that was changed in another program is never overwritten.
+
+### Changed
+
+- The help for OBS and Stream Deck moved to `http://127.0.0.1:8766/setup`.
+
 ## [1.4.0] — 2026-12-28
 
 ### Added

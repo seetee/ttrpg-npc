@@ -77,7 +77,7 @@ real Stream Deck, and the link in a current OBS.
 
 ## 1.5.0 — the web panel
 
-- [ ] One page with the same buttons, the full hint and a card editor, as a PWA
+- [x] One page with the same buttons, the full hint and a card editor, as a PWA
 
 ## Left out
 

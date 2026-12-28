@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#16181d">
+<title>npc panel</title>
+<link rel="manifest" href="/panel.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/panel.css">
+<script type="module" src="/panel.js"></script>
+</head>
+<body>
+<header>
+  <h1 id="npc">npc</h1>
+  <p id="state" role="status">Connecting…</p>
+</header>
+<main>
+  <section id="secret" aria-labelledby="secret-title">
+    <h2 id="secret-title">Secret</h2>
+    <p id="hint" role="alert"></p>
+    <p id="no-secret">Nothing to decide.</p>
+    <div class="row">
+      <button type="button" data-button="reveal" disabled>Reveal</button>
+      <button type="button" data-button="later" disabled>Not now</button>
+      <button type="button" data-button="refuse" disabled>Refuse</button>
+    </div>
+  </section>
+  <section aria-labelledby="talk-title">
+    <h2 id="talk-title">Talk</h2>
+    <div class="row">
+      <button type="button" class="big" data-button="talk">Talk</button>
+      <button type="button" data-button="stop">Stop</button>
+      <button type="button" data-button="next">Next NPC</button>
+    </div>
+    <dl>
+      <dt>Player</dt><dd id="player">–</dd>
+      <dt>Reply</dt><dd id="reply">–</dd>
+    </dl>
+  </section>
+  <section aria-labelledby="mood-title">
+    <h2 id="mood-title">Mood</h2>
+    <div class="row">
+      <button type="button" data-button="friendlier" aria-pressed="false">Friendlier</button>
+      <button type="button" data-button="colder" aria-pressed="false">Colder</button>
+      <button type="button" data-button="frightened" aria-pressed="false">Frightened</button>
+      <button type="button" data-button="wrap-up" aria-pressed="false">Wrap up</button>
+    </div>
+  </section>
+  <details id="editor">
+    <summary>Edit the card</summary>
+    <form>
+      <label for="card">Card of <span id="card-name"></span></label>
+      <textarea id="card" rows="18" spellcheck="false"></textarea>
+      <button type="submit">Save</button>
+      <p id="card-status" role="status"></p>
+    </form>
+  </details>
+  <p><a href="/setup">Set up Stream Deck and OBS</a></p>
+</main>
+</body>
+</html>
