@@ -64,13 +64,16 @@
 
 ### v1.3.0
 
-- **Hands on the deck** ✓ — Stream Deck, moods, OBS in one drag; see `PLAN.md`,
-  which also holds the plan for 1.5.0.
+- **Hands on the deck** ✓ — Stream Deck, moods, OBS in one drag; see `PLAN.md`.
 
 ### v1.4.0
 
 - **A terminal that explains itself, and NPCs from one sentence** ✓ — status bar,
   decision keys, Tab completion, `npc new` and the short character card.
+
+### v1.5.0
+
+- **The web panel** ✓ — the same buttons in a browser, with a card editor.
 
 ## Possible future work
 

@@ -24,6 +24,8 @@ of conformance. No full audit has been made.
   tones for listening, heard you and try again.
 - **Without remembering commands:** the terminal says what typing does, shows the
   keys that work right now, and completes the rest with Tab.
+- **Without a Stream Deck:** the panel has the same buttons, for keyboard and touch.
+  A waiting secret is announced, and nothing on the page moves when it comes.
 - **Without colour:** every state has a word, and every terminal message is
   plain text.
 - **With reduced motion:** the overlay's animations stop when the system asks
@@ -37,11 +39,12 @@ of conformance. No full audit has been made.
 |---|---|---|
 | Terminal | Linux, X11 and Wayland | Keyboard only |
 | Overlay | OBS 31 or later, current Firefox, Chromium and Safari | Firefox, with reduced motion on (2026-12-28) |
+| Panel | Current Firefox, Chromium and Safari | Firefox, down to 320 pixels wide (2026-12-28) |
 | Screen readers | Orca with Firefox is the goal | Announcements checked in the page, **not yet with a screen reader** |
 
 ## Known limitations
 
-- The overlay has not been tested with a real screen reader.
+- The overlay and the panel have not been tested with a real screen reader.
 - The overlay's text size follows the window, not the browser's font setting.
   Browser zoom works.
 - The NPC always speaks and writes English.
