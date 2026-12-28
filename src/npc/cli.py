@@ -79,8 +79,8 @@ def skeleton_secrets(name: str) -> str:
 # Secrets — {name}
 
 Clues in this file are LOCKED: {name} sees only the `hint:` lines, never the
-text below them, until you approve a reveal at the table (`/yes`, `/no`,
-`/later` — add a note to steer, e.g. `/yes but only vaguely`).
+text below them, until you approve a reveal at the table (`/reveal`,
+`/refuse`, `/later` — add a note to steer, e.g. `/reveal but only vaguely`).
 
 One secret looks like this (indented here so it stays an example — remove
 the leading spaces to arm it):
@@ -144,7 +144,7 @@ Next:
   1. Flesh out character.md and adventure.md — the richer, the better the play
   2. Add gated clues to secrets.md, reference docs (txt/md/pdf) to lore/
   3. uv run npc doctor --fix {where}    checks LLM, mic, voice; offers fixes
-  4. uv run npc run {where}             play — /help at the gm> prompt""")
+  4. uv run npc run {where}             play; /help lists the commands""")
 
 
 def cmd_init(args) -> int:
@@ -454,7 +454,11 @@ def _run_repl(app, config, ptt_enabled: bool) -> str:
     from prompt_toolkit import PromptSession
     from prompt_toolkit.patch_stdout import patch_stdout
 
-    session = PromptSession("gm> ")
+    from .console import CommandCompleter, key_bindings, prompt_text, status_bar
+
+    session = PromptSession(lambda: prompt_text(app), completer=CommandCompleter(app),
+                            bottom_toolbar=lambda: status_bar(app),
+                            key_bindings=key_bindings(app), refresh_interval=0.5)
     listener = None
     if ptt_enabled:
         try:

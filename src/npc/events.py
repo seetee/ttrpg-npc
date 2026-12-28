@@ -277,13 +277,14 @@ def format_event(event: Event) -> str | None:
             lines = [f"⚑ {name} asks to reveal ({sid}) — {hint}"]
             if player_line:
                 lines.append(f'   player: "{player_line}"')
-            lines.append("   → /yes [note] · /no [note] · /later — stays pending until you decide")
+            lines.append("   → F2 reveal · F3 not now · F4 refuse   "
+                         "(or /reveal, /later, /refuse; add a note to steer)")
             return "\n".join(lines)
         case SecretResolved(secret_id=sid, approved=approved, note=note):
             verdict = "revealed" if approved else "stays hidden"
             return f"[secret ({sid}) {verdict}" + (f" — {note}]" if note else "]")
         case SecretPending(secret_id=sid):
-            return f"[reminder: ({sid}) still awaits /yes or /no]"
+            return f"[reminder: ({sid}) still waits — F2 reveal · F3 not now · F4 refuse]"
         case SecretList(npc_name=name, lines=lines):
             return "\n".join([f"Secrets of {name}:", *(f"  {line}" for line in lines)])
         case SecretNote(message=message):

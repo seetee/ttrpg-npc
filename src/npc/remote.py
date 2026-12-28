@@ -31,9 +31,9 @@ BUTTONS: dict[str, Callable] = {
     "talk": lambda app: app.toggle_talk(),
     "stop": lambda app: app.stop_all(),
     "next": lambda app: app.next_npc(),
-    "reveal": lambda app: app.handle_line("/yes"),
+    "reveal": lambda app: app.handle_line("/reveal"),
     "later": lambda app: app.handle_line("/later"),
-    "refuse": lambda app: app.handle_line("/no"),
+    "refuse": lambda app: app.handle_line("/refuse"),
     **{mood: lambda app, mood=mood: app.handle_line(f"/mood {mood}")
        for mood in (*MOODS, "wrap-up")},
 }

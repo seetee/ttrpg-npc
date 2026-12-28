@@ -85,35 +85,47 @@ class _NotEnglish(Exception):
     """Streaming control flow: the reply opened in another language — abandon
     the stream before any audio plays and let the non-streaming path re-ask."""
 
-HELP = """\
-Talking
-  voice (push-to-talk key)  in-character player dialogue — the NPC answers aloud
-  <typed text> + Enter      out-of-character GM instruction ("be more hostile")
-  /say <text>               typed in-character player line (no mic needed)
-  /npc [name]               list NPCs / switch who you're talking to
-  /mood <mood>              friendlier, colder or frightened, until you change
-                            it; the same mood again = back to normal
-  /mood wrap-up             the next reply ends the conversation
+# command → (arguments, what it does); feeds /help and the Tab completion
+_TALKING = {
+    "/say": ("<text>", "speak as a player, without the microphone"),
+    "/npc": ("[name]", "switch NPC; without a name, list them"),
+    "/mood": ("<mood>", "friendlier, colder, frightened (again = normal) or wrap-up"),
+}
+_SECRETS = {
+    "/reveal": ("[note]", "let the NPC tell what it asks about, or /reveal <id>"),
+    "/refuse": ("[note]", "keep it hidden for the rest of the session"),
+    "/later": ("", "decide another time; it may come up again"),
+    "/secrets": ("", "this NPC's secrets and their status"),
+}
+_SESSION = {
+    "/save": ("", "write the session summary to the logbook now"),
+    "/reload": ("", "pick up edits to your campaign files"),
+    "/status": ("", "state, model, session number, turn timings"),
+    "/help": ("", "this text"),
+    "/end": ("", "save the summary and exit"),
+    "/quit": ("", "exit WITHOUT saving a summary"),
+}
+COMMANDS = {**_TALKING, **_SECRETS, **_SESSION}
 
-Secrets (gated clues from secrets.md — the NPC asks before revealing)
-  /yes [note]               approve the pending reveal; the note steers HOW
-                            ("/yes but only vaguely")
-  /no [note]                refuse — hidden for the rest of this session;
-                            the note steers the cover story ("/no she lies")
-  /later                    dismiss without deciding; it may come up again
-  /secrets                  this NPC's secrets and their status
-  /reveal <id>              unlock one yourself; the NPC raises it naturally
+
+def _section(commands: dict[str, tuple[str, str]]) -> str:
+    return "\n".join(f"  {f'{name} {args}':<20}{what}"
+                     for name, (args, what) in commands.items())
+
+
+HELP = f"""\
+Talking
+  talk key            speak as a player; the NPC answers aloud
+  <text> + Enter      a note to the NPC, out of character ("be more hostile")
+{_section(_TALKING)}
+
+Secrets: the NPC asks you before it tells
+{_section(_SECRETS)}
+                      a note steers how: "/reveal but only vaguely",
+                      "/refuse she lies". /yes and /no work too
 
 Session
-  /save                     write the session summary to the logbook now
-  /reload                   pick up edits to character/adventure/secrets/config
-  /status                   state, model, session number, turn timings
-  /end                      summarize into the logbook and exit
-  /quit                     exit WITHOUT saving a summary
-  /help                     this text"""
-
-COMMANDS = ("/say", "/npc", "/mood", "/yes", "/no", "/later", "/secrets", "/reveal",
-            "/save", "/reload", "/status", "/help", "/end", "/quit")
+{_section(_SESSION)}"""
 
 
 class NPCApp:
@@ -404,19 +416,21 @@ class NPCApp:
                     self._queue.put(("mood", arg))
                 else:
                     self._emit(Info(f"[usage: /mood {' | '.join(MOODS)} | wrap-up]"))
-            case "/yes" | "/no":
+            case "/reveal" if arg and (" " not in arg or not self.active.pending_secret):
+                self._cmd_reveal(arg)  # one word is an id, never a note: a typo
+                #                        must not reveal whatever is pending
+            case "/yes" | "/reveal" | "/no" | "/refuse":
                 # the slot and id travel along: a queued /npc must not turn
                 # this into a decision about somebody else's secret
                 slot = self.active
                 if not slot.pending_secret:
-                    self._emit(SecretNote("[no secret is awaiting a decision]"))
+                    self._emit(SecretNote(
+                        "[no secret is awaiting a decision — /secrets lists them all]"))
                 else:
                     self._queue.put(("secret", (slot, slot.pending_secret,
-                                                cmd == "/yes", arg)))
+                                                cmd in ("/yes", "/reveal"), arg)))
             case "/later":
                 self._queue.put(("later", (self.active, self.active.pending_secret)))
-            case "/reveal":
-                self._cmd_reveal(arg)
             case "/secrets":
                 self._cmd_secrets()
             case "/save":
@@ -773,9 +787,7 @@ class NPCApp:
         """Main thread: validate, then serialize the unlock via the worker."""
         slot = self.active
         secret_id = arg.strip().lower()
-        if not secret_id:
-            self._emit(SecretNote("[usage: /reveal <secret-id> — /secrets lists them]"))
-        elif (secret := slot.secrets.get(secret_id)) is None:
+        if (secret := slot.secrets.get(secret_id)) is None:
             self._emit(SecretNote(
                 f"[unknown secret {secret_id!r} for {slot.name} — /secrets lists them]"))
         elif secret.revealed:
@@ -794,7 +806,7 @@ class NPCApp:
             if s.revealed:
                 mark = f"✓ revealed ({s.revealed})"
             elif s.id == slot.pending_secret:
-                mark = "⏳ pending your /yes or /no"
+                mark = "⏳ waiting for your decision"
             elif s.id in slot.denied_secrets:
                 mark = "✗ denied this session"
             else:
