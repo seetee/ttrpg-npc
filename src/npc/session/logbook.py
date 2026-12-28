@@ -8,6 +8,8 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 
+from ..config import read_text
+
 _SESSION_HEADING = re.compile(r"^## Session (\d+)\b", re.MULTILINE)
 
 
@@ -40,7 +42,7 @@ class Logbook:
 
     def _read(self) -> str:
         if self.path.exists():
-            return self.path.read_text(encoding="utf-8")
+            return read_text(self.path)
         return ""
 
     def next_session_number(self) -> int:

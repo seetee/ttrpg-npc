@@ -104,6 +104,15 @@ class ConfigError(Exception):
     pass
 
 
+def read_text(path: Path) -> str:
+    """Campaign files are hand-edited, so a wrong encoding is an ordinary
+    mistake that deserves a plain message instead of a traceback."""
+    try:
+        return path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as e:
+        raise ConfigError(f"{path} is not UTF-8 text — re-save it as UTF-8") from e
+
+
 def load_config(campaign_dir: Path) -> Config:
     """Load <campaign_dir>/config.toml; every key is optional."""
     campaign_dir = campaign_dir.expanduser().resolve()
@@ -111,7 +120,7 @@ def load_config(campaign_dir: Path) -> Config:
     toml_path = campaign_dir / "config.toml"
     if toml_path.exists():
         try:
-            data = tomllib.loads(toml_path.read_text(encoding="utf-8"))
+            data = tomllib.loads(read_text(toml_path))
         except tomllib.TOMLDecodeError as e:
             raise ConfigError(f"{toml_path}: {e}") from e
 

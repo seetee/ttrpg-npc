@@ -16,7 +16,7 @@ from datetime import date
 
 from .audio.player import PlaybackError
 from .audio.recorder import AudioClip
-from .config import Config
+from .config import Config, ConfigError, read_text
 from .events import (
     Busy,
     ConfigReloaded,
@@ -195,7 +195,7 @@ class NPCApp:
             self.active = next(iter(self.roster.values()))
             self.speaker = self._speaker_for(self.active)
         if self.config.adventure_file.exists():
-            self.adventure = self.config.adventure_file.read_text(encoding="utf-8")
+            self.adventure = read_text(self.config.adventure_file)
 
     def _reload_config(self) -> None:
         """Re-read config.toml mid-session. The LLM model applies immediately
@@ -370,7 +370,7 @@ class NPCApp:
                 try:
                     self._reload_config()
                 except Exception as e:
-                    self._emit(ErrorOccurred(f"config.toml not reloaded: {e}"))
+                    self._emit(ErrorOccurred(f"not reloaded, keeping what was loaded before: {e}"))
             case "/status":
                 totals = self._turn_totals
                 self._emit(StatusReport(

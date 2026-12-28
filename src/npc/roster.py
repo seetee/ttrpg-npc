@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .config import Config
+from .config import Config, ConfigError, read_text
 from .session.history import ConversationHistory
 from .session.logbook import Logbook
 from .session.lore import LoreFile, load_lore
@@ -91,7 +91,7 @@ class CharacterSlot:
         deliberately preserved — only text, name, voice, secrets, and lore
         are replaced. A broken secrets file keeps the old sheet and records
         the error instead of crashing the session."""
-        self.character = self.path.read_text(encoding="utf-8")
+        self.character = read_text(self.path)
         self.name = read_display_name(self.character, self.stem)
         self.voice = config.tts.voices.get(self.stem)
         self.secrets, self.secrets_error = _load_sheet(self.secrets_path,
@@ -108,12 +108,12 @@ def _load_sheet(path: Path | None,
         return keep, None
     try:
         return SecretsSheet.load(path), None
-    except SecretsError as exc:
+    except (SecretsError, ConfigError, OSError) as exc:
         return keep, f"{path.name}: {exc}"
 
 
 def load_slot(ref: CharacterFile, config: Config) -> CharacterSlot:
-    text = ref.path.read_text(encoding="utf-8")
+    text = read_text(ref.path)
     secrets, secrets_error = _load_sheet(ref.secrets_path, SecretsSheet())
     lore, lore_errors = load_lore(ref.lore_dir)
     return CharacterSlot(

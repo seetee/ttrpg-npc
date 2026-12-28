@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from .config import Config
+from .config import Config, ConfigError, read_text
 from .tts import download_hint
 
 
@@ -221,9 +221,8 @@ def npc_secrets_checks(config: Config) -> list[CheckResult]:
         if not ref.secrets_path.exists():
             continue
         try:
-            sheet = SecretsSheet.parse(
-                ref.secrets_path.read_text(encoding="utf-8"))
-        except SecretsError as e:
+            sheet = SecretsSheet.load(ref.secrets_path)
+        except (SecretsError, ConfigError) as e:
             checks.append(CheckResult(
                 f"Secrets ({ref.stem})", False,
                 detail=f"{ref.secrets_path.name}: {e}",
@@ -249,7 +248,7 @@ def npc_lore_checks(config: Config) -> list[CheckResult]:
     from .session.prompt import build_system_prompt
 
     checks: list[CheckResult] = []
-    adventure = (config.adventure_file.read_text(encoding="utf-8")
+    adventure = (read_text(config.adventure_file)
                  if config.adventure_file.exists() else "")
     for ref in discover_character_files(config.campaign_dir):
         slot = load_slot(ref, config)
