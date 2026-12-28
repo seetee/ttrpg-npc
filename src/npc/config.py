@@ -20,6 +20,7 @@ class LlmConfig:
     stream: bool = True  # speak sentence-by-sentence while the reply generates
     api_key: str = ""  # OpenAI-compatible servers only; NPC_LLM_API_KEY env var overrides
     num_ctx: int | None = None  # Ollama context window; raise when attaching lore
+    think: bool = False  # Ollama: let reasoning models think first (seconds of silence)
 
 
 @dataclass
@@ -157,6 +158,9 @@ def load_config(campaign_dir: Path) -> Config:
                             or ctx <= 0):
         raise ConfigError(f"{toml_path}: llm.num_ctx must be a positive "
                           f"integer (e.g. num_ctx = 8192), got {ctx!r}")
+    if not isinstance(config.llm.think, bool):
+        raise ConfigError(f"{toml_path}: llm.think must be true or false, "
+                          f"got {config.llm.think!r}")
     for key, value in config.tts.voices.items():
         if not isinstance(value, str):
             raise ConfigError(f"{toml_path}: [tts.voices] entries must be "

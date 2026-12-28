@@ -7,11 +7,11 @@ import pytest
 from npc.config import Config, TtsConfig
 from npc.doctor import (
     CheckResult,
-    _whisper_cached,
     apply_fixes,
     npc_voice_checks,
     whisper_detail,
 )
+from npc.stt import local_model_path
 from npc.tts import download_hint
 
 
@@ -161,17 +161,28 @@ def test_lore_check_flags_thin_pdf(tmp_path):
     assert "scanned/image PDF" in thin[0].detail
 
 
-def test_whisper_cached_needs_model_bin_or_a_local_dir(monkeypatch, tmp_path):
-    monkeypatch.setenv("HF_HOME", str(tmp_path))
-    snap = tmp_path / "hub" / "models--KBLab--kb-whisper-small" / "snapshots" / "abc"
-    snap.mkdir(parents=True)
-    (snap / "config.json").write_text("{}")
-    assert not _whisper_cached("KBLab/kb-whisper-small")  # partial download
-    (snap / "model.bin").write_bytes(b"")
-    assert _whisper_cached("KBLab/kb-whisper-small")
-    assert not _whisper_cached("small")
-    systran = tmp_path / "hub" / "models--Systran--faster-whisper-small" / "snapshots" / "x"
-    systran.mkdir(parents=True)
-    (systran / "model.bin").write_bytes(b"")
-    assert _whisper_cached("small")
-    assert _whisper_cached(str(tmp_path))  # local model directory
+def fake_download(hub, repo, *files):
+    """The layout a finished Hugging Face download leaves behind."""
+    root = hub / f"models--{repo.replace('/', '--')}"
+    snapshot = root / "snapshots" / "abc"
+    snapshot.mkdir(parents=True, exist_ok=True)
+    (root / "refs").mkdir(exist_ok=True)
+    (root / "refs" / "main").write_text("abc")
+    for name in files:
+        (snapshot / name).write_text("{}")
+
+
+def test_local_model_path_knows_every_model_name(monkeypatch, tmp_path):
+    monkeypatch.setattr("huggingface_hub.constants.HF_HUB_CACHE", str(tmp_path))
+    fake_download(tmp_path, "KBLab/kb-whisper-small", "config.json")
+    assert local_model_path("KBLab/kb-whisper-small") is None  # partial download
+    fake_download(tmp_path, "KBLab/kb-whisper-small", "model.bin")
+    assert local_model_path("KBLab/kb-whisper-small")
+    assert local_model_path("small") is None
+    fake_download(tmp_path, "Systran/faster-whisper-small", "model.bin")
+    assert local_model_path("small")
+    # turbo and the distil models do not follow the Systran naming
+    fake_download(tmp_path, "mobiuslabsgmbh/faster-whisper-large-v3-turbo", "model.bin")
+    assert local_model_path("turbo") and local_model_path("large-v3-turbo")
+    assert local_model_path("no-such-model") is None
+    assert local_model_path(str(tmp_path)) == str(tmp_path)  # a local directory

@@ -117,16 +117,16 @@ def _extract_quoted_dialogue(text: str) -> str | None:
 
 # High-frequency function words of the languages a local model actually flips
 # into at this table (sv/fr/de/es). English text essentially never contains
-# two DISTINCT of these as standalone words, so the threshold below is safe
-# ("You will die here." scores 1 and passes).
+# two DISTINCT of these as standalone words, so the threshold below is safe,
+# as long as words that are ALSO English stay off the list (die, till, dig, din).
 _FOREIGN_FUNCTION_WORDS = frozenset((
     # Swedish
-    "och att det är jag du en ett som för med inte har kan vi på av till din "
-    "min ja ju nej vad hur dig mig ni "
+    "och att det är jag du en ett som för med inte har kan vi på av "
+    "min ja ju nej vad hur mig ni ska eller "
     # French
     "je le la les une est et vous pas que qui dans mais mon votre oui non "
     # German
-    "ich das ist und nicht sie der die eine mit von dem mein dein nein wir "
+    "ich das ist und nicht sie der sehr auch auf eine mit von dem mein dein nein wir "
     # Spanish
     "el los las es pero por para su usted"
 ).split())
@@ -137,16 +137,18 @@ def looks_foreign(text: str) -> bool:
     British English, so a Swedish/French reply sounds mangled. Signals: words
     containing non-ASCII letters (å, é, ü, …) and distinct foreign function
     words; two combined hits mark the reply foreign. Conservative on purpose:
-    an English line quoting one foreign word passes and is merely mispronounced.
+    an English line quoting one foreign word passes and is merely mispronounced,
+    and capitalized words do not count for their letters: names (Zoë, Åsa) are
+    at home in any language.
     """
     # any letter beyond the Latin blocks (Greek, Cyrillic, CJK, kana, …) is
     # decisive on its own — Alba can't say it, and feeding CJK to the
     # phonemizer is asking for trouble (European diacritics stay < U+0370)
     if any(ch.isalpha() and ord(ch) >= 0x0370 for ch in text):
         return True
-    words = re.findall(r"[^\W\d_]+", text.lower())
-    non_ascii = sum(1 for w in words if not w.isascii())
-    function_hits = len(_FOREIGN_FUNCTION_WORDS.intersection(words))
+    words = re.findall(r"[^\W\d_]+", text)
+    non_ascii = sum(1 for w in words if not w.isascii() and w[0].islower())
+    function_hits = len(_FOREIGN_FUNCTION_WORDS.intersection(w.lower() for w in words))
     return non_ascii + function_hits >= 2
 
 

@@ -300,3 +300,28 @@ def test_make_llm_client_passes_num_ctx():
     # openai backend simply ignores it — context is server-side there
     client = make_llm_client(LlmConfig(backend="openai", num_ctx=8192))
     assert isinstance(client, OpenAICompatClient)
+
+
+def test_ollama_keeps_the_model_loaded_and_skips_thinking():
+    seen = []
+
+    def handler(request):
+        seen.append((request.url.path, json.loads(request.content)))
+        return httpx.Response(200, json={"message": {"role": "assistant", "content": "x"},
+                                         "response": ""})
+
+    client = OllamaClient("http://localhost:11434", "m", num_ctx=8192,
+                          transport=httpx.MockTransport(handler))
+    client.chat("S", [])
+    client.warm_up("S")
+    client.release()
+    (_, chat), (_, warm), (path, release) = seen
+    assert chat["think"] is False and chat["keep_alive"] == "1h"
+    # a different num_ctx would make Ollama load the model a second time
+    assert warm["options"] == {"num_ctx": 8192, "num_predict": 1}
+    assert path == "/api/generate" and release["keep_alive"] == "5m"
+    assert release["options"] == {"num_ctx": 8192}
+
+
+def test_make_llm_client_passes_think():
+    assert make_llm_client(LlmConfig(think=True)).think is True

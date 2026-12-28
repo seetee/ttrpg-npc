@@ -318,6 +318,10 @@ def cmd_run(args) -> int:
 
     action = _run_repl(app, config, ptt_enabled=recorder is not None)
     end_session(app, action)  # end-of-session events still broadcast
+    try:
+        llm.release()
+    except Exception:  # the server may be gone; there is nothing left to save
+        pass
     if overlay is not None:
         overlay.stop()
     print("Farewell.")

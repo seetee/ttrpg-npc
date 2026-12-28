@@ -106,7 +106,7 @@ header {
     text-wrap: balance;
   }
 
-  p[role="status"] {
+  #state {
     flex: none;
     white-space: nowrap;
     font-size: 0.78em;
@@ -163,13 +163,23 @@ footer {
   #link { color: var(--alert); }
 }
 
+/* read by screen readers, invisible on the overlay */
+.announce {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 @keyframes breathe { 50% { --pulse: 0.2; } }
 @keyframes blink   { 50% { opacity: 0; } }
 @keyframes refresh { to { inset-block-start: 118%; } }
 
 @media (prefers-reduced-motion: reduce) {
   main::before,
-  p[role="status"],
+  header #state,
   main[data-streaming] dl #reply::after { animation: none; }
 }
 </style>
@@ -178,7 +188,7 @@ footer {
 <main data-state="idle">
   <header>
     <h1 id="name">npc</h1>
-    <p role="status" id="state">◌ DORMANT</p>
+    <p id="state" aria-hidden="true">◌ DORMANT</p>
   </header>
   <dl>
     <dt>you</dt>
@@ -190,6 +200,10 @@ footer {
     <p id="session">SESSION ··</p>
     <p id="link" hidden>LINK SEVERED · RE-ATTUNING…</p>
   </footer>
+  <!-- the plate speaks in glyphs and streams word by word; these two say it
+       plainly, and each finished line once -->
+  <p class="announce" role="status" id="status-text"></p>
+  <p class="announce" aria-live="polite" id="last-line"></p>
 </main>
 <script>
 "use strict";
@@ -201,6 +215,12 @@ const STATES = {
   processing: "◈ ATTUNING",
   speaking:   "◍ SPEAKING",
 };
+// what a screen reader hears; silent while the NPC talks or nothing happens
+const PLAIN = {
+  recording: "Listening",
+  processing: "Thinking",
+  pondering: "Thinking",
+};
 let streamed = "";
 let state = "idle";
 let pondering = false;  // hesitate-mode secret awaiting the GM (content-free)
@@ -211,6 +231,7 @@ function renderState() {
   plate.dataset.state = shown;
   el("state").textContent = shown === "pondering" ? "◔ PONDERING…"
                                                   : (STATES[state] ?? state);
+  el("status-text").textContent = PLAIN[shown] ?? "";
 }
 
 function handle(event) {
@@ -244,6 +265,7 @@ function handle(event) {
       break;
     case "PlayerSpoke":
       el("player").textContent = event.text;
+      el("last-line").textContent = `Player: ${event.text}`;
       streamed = "";
       el("reply").textContent = "";
       break;
@@ -256,6 +278,7 @@ function handle(event) {
       streamed = "";
       delete plate.dataset.streaming;
       el("reply").textContent = event.text;
+      el("last-line").textContent = `${event.npc_name}: ${event.text}`;
       break;
   }
 }
@@ -263,10 +286,15 @@ function handle(event) {
 let retry = 0;
 function connect() {
   const ws = new WebSocket(`ws://${location.host}/ws`);
-  ws.onopen = () => { retry = 0; el("link").hidden = true; };
+  ws.onopen = () => {
+    if (retry) el("status-text").textContent = "Connected again";
+    retry = 0;
+    el("link").hidden = true;
+  };
   ws.onmessage = m => { try { handle(JSON.parse(m.data)); } catch (e) {} };
   ws.onclose = () => {
     el("link").hidden = false;
+    el("status-text").textContent = "Connection lost, trying again";
     setTimeout(connect, Math.min(1000 * 2 ** retry++, 10000));
   };
 }

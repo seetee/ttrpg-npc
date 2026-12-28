@@ -144,6 +144,9 @@ def test_foreign_replies_are_flagged(text):
     "You will die here, traveler.",                    # one list collision is not enough
     "The elders called it 'månsten', long ago.",       # quoting one foreign word is fine
     "The dragon's den lies east of the spire.",
+    "Stay here till you die, then.",
+    "Pay the toll, or die at El Paso.",
+    "Zoë and Chloé went north.",                       # names are not a language
     "",
 ])
 def test_english_replies_are_not_flagged(text):

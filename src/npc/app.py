@@ -220,6 +220,9 @@ class NPCApp:
         if new.llm.num_ctx != getattr(self.llm, "num_ctx", None):  # per-request → live
             self.llm.num_ctx = new.llm.num_ctx
             applied.append(f"context window → {new.llm.num_ctx or 'server default'}")
+        if new.llm.think != getattr(self.llm, "think", False):
+            self.llm.think = new.llm.think
+            applied.append(f"think → {str(new.llm.think).lower()}")
         restart_needed = tuple(
             name for name, changed in (
                 ("llm.backend", new.llm.backend != self.config.llm.backend),
@@ -243,6 +246,8 @@ class NPCApp:
         self._worker = threading.Thread(target=self._worker_loop, daemon=True,
                                         name="npc-worker")
         self._worker.start()
+        if hasattr(self.llm, "warm_up"):
+            self._queue.put(("warm-up", None))
 
     @property
     def has_unsaved_turns(self) -> bool:
@@ -426,7 +431,10 @@ class NPCApp:
                 kind, payload = item
                 if kind == "utterance":
                     self._handle_utterance(payload)
+                elif kind == "warm-up":
+                    self.llm.warm_up(self._system_prompt(self.active))
                 elif kind == "say":
+                    self._emit(PlayerSpoke(payload))  # the overlay shows typed lines too
                     self._respond_to_player(payload)
                 elif kind == "ooc":
                     self._add_ooc(payload)
@@ -446,10 +454,14 @@ class NPCApp:
             except Exception as e:
                 self._emit(ErrorOccurred(str(e)))
             finally:
-                self._set_state_if({State.PROCESSING, State.SPEAKING}, State.IDLE)
+                if self._queue.empty():
+                    self._set_state_if({State.PROCESSING, State.SPEAKING}, State.IDLE)
+                else:  # e.g. the clip of a barge-in: stay busy until it is answered
+                    self._set_state_if({State.SPEAKING}, State.PROCESSING)
                 self._queue.task_done()
 
     def _handle_utterance(self, clip: AudioClip) -> None:
+        self._set_state_if({State.IDLE}, State.PROCESSING)
         if clip.dbfs() < self.config.stt.silence_threshold_db:
             self._emit(RecordingDiscarded("silence"))
             if not self._silence_hinted:  # once per session, not every miss

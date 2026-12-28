@@ -49,8 +49,9 @@ class PiperSpeaker:
         return np.concatenate(chunks), sample_rate
 
     def say(self, text: str) -> None:
+        self._cancel.clear()
         samples, sample_rate = self.synthesize(text)
-        if len(samples):
+        if len(samples) and not self._cancel.is_set():  # barge-in while synthesizing
             self._player.play(samples, sample_rate)
 
     def say_stream(self, sentences: Iterable[str]) -> tuple[list[str], bool]:
