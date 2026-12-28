@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] — 2026-12-28
+
+### Added
+
+- The LLM is loaded when the session starts and stays loaded for an hour, not
+  Ollama's 5 minutes, so the first line after a long scene is answered at once.
+  When you leave, it goes back to 5 minutes.
+- `[llm] think`, off by default. Reasoning models such as `gemma4` used to think
+  in silence for many seconds before every reply.
+- The overlay announces each finished line to screen readers, in plain words.
+- `ACCESSIBILITY.md`.
+
+### Changed
+
+- Lines typed with `/say` are shown on the overlay and in the terminal, like
+  spoken ones.
+
+### Fixed
+
+- `turbo`, `large-v3-turbo` and the `distil` whisper models no longer count as
+  "not downloaded", which turned voice input off.
+- Whisper no longer contacts Hugging Face at every start. Once downloaded, it is
+  loaded from disk.
+- English replies are no longer rejected as foreign for words like "die" and
+  "till" or names like Zoë.
+- Pressing the key while a reply is being prepared for speech now stops it, and
+  no new recording can start while the last one is transcribed.
+- The overlay's status light respects reduced motion.
+
 ## [1.0.2] — 2026-12-28
 
 ### Fixed

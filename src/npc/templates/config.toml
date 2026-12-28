@@ -21,7 +21,7 @@
 #                                   # prefer:  export NPC_LLM_API_KEY=...  (overrides this value)
 
 [stt]
-# model = "small"                   # whisper size: tiny/base/small/medium/large-v3
+# model = "small"                   # whisper size: tiny/base/small/medium/large-v3/turbo
 #                                   # or a faster-whisper (CTranslate2) HF repo id, e.g.
 #                                   # "KBLab/kb-whisper-small": much better
 #                                   # on Swedish speech, likely weaker on English

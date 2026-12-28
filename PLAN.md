@@ -16,14 +16,14 @@ order; the app works after every step.
 
 ## 1.1.0 — fast and accessible
 
-- [ ] Whisper turbo and distil models are recognised as downloaded
-- [ ] Whisper loads from disk without contacting Hugging Face
-- [ ] The LLM is loaded at startup and stays loaded between scenes
-- [ ] `think` setting, off by default, for models that reason before answering
-- [ ] English lines are no longer mistaken for another language
-- [ ] Barge-in works while speech is being prepared; no recording during STT
-- [ ] Overlay: reduced motion, replies announced to screen readers, `/say` shown
-- [ ] `ACCESSIBILITY.md`
+- [x] Whisper turbo and distil models are recognised as downloaded
+- [x] Whisper loads from disk without contacting Hugging Face
+- [x] The LLM is loaded at startup and stays loaded between scenes
+- [x] `think` setting, off by default, for models that reason before answering
+- [x] English lines are no longer mistaken for another language
+- [x] Barge-in works while speech is being prepared; no recording during STT
+- [x] Overlay: reduced motion, replies announced to screen readers, `/say` shown
+- [x] `ACCESSIBILITY.md`
 
 ## 1.2.0 — better hearing and feel
 

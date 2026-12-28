@@ -304,7 +304,8 @@ Two optional flags on `npc run`:
   table display at `http://127.0.0.1:8765` — add it as an OBS browser source
   or open it in a browser on the same machine (e.g. a second monitor facing
   the players). It shows the NPC's name, a state light, the last player line,
-  and the reply streaming in as it's spoken.
+  and the reply streaming in as it's spoken. It also works with screen
+  readers and reduced motion — see [ACCESSIBILITY.md](ACCESSIBILITY.md).
 
 ### Overlay on a tablet (LAN)
 
@@ -340,7 +341,7 @@ its default:
 # model = "qwen2.5:7b-instruct"     # Ollama tag, or the model name your app lists
 # host = "http://localhost:11434"
 [stt]
-# model = "small"                   # whisper size: tiny/base/small/medium/large-v3
+# model = "small"                   # whisper size: tiny/base/small/medium/large-v3/turbo
 #                                   # or a faster-whisper (CTranslate2) HF repo id, e.g.
 #                                   # "KBLab/kb-whisper-small": much better
 #                                   # on Swedish speech, likely weaker on English
@@ -354,6 +355,11 @@ edit `config.toml`, type `/reload`, and the next reply comes from the new model
 (handy if an NPC turns out to need more brainpower — or less). Whisper and
 Piper models are loaded into memory at startup, so changing those takes effect
 on the next `npc run`; `/reload` will tell you when a restart is needed.
+
+The LLM is loaded when the session starts and stays in memory for an hour after
+the last line, so a long scene without the NPC costs no waiting. Reasoning
+models (`gemma4`, `qwen3.5`, …) answer directly; set `think = true` under
+`[llm]` to let them think first, at the price of seconds of silence.
 
 Rough model guidance:
 
