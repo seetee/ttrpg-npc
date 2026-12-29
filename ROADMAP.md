@@ -79,6 +79,10 @@
 
 - **`npc tune`** ✓ — finds a model that fits the computer, by measuring it.
 
+### v1.6.1
+
+- **Less repetition** ✓ — sample lines are used once, speech habits go in Manner.
+
 ## Possible future work
 
 - **Streaming peek-ahead narration filter** — only if the probe starts showing

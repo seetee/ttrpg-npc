@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.1] — 2026-12-29
+
+### Changed
+
+- `npc new` suggests a habit of speech, such as a pet phrase, in **Manner**.
+- The blind test, `scripts/compare_models.py`, is now one conversation, so each
+  model knows what it has already said.
+
+### Fixed
+
+- An NPC no longer comes back to a line from its own sheet later in the session:
+  a "Would say" line leaves the prompt once it has been said.
+
 ## [1.6.0] — 2026-12-28
 
 ### Added
