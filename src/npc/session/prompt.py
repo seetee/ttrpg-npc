@@ -103,12 +103,11 @@ def build_system_prompt(
     lore: list[LoreFile] | None = None,
 ) -> str:
     parts = [ROLE_FRAMING]
-    parts.append("# Your character sheet\n\n" + _COMMENT.sub("", character).strip())
     if lore:
-        # right after the sheet: sheet + lore change only on /reload, so the
-        # longest stable prefix stays in Ollama's KV cache; the blocks that
-        # change mid-session (secrets, logbook, OOC notes) come after
+        # first, since it can be long and changes only on /reload: whatever
+        # changes during play comes after it, so Ollama's KV cache keeps it
         parts.append(lore_block(lore))
+    parts.append("# Your character sheet\n\n" + _COMMENT.sub("", character).strip())
     if secrets is not None:
         # revealed bodies first, then the gate: hints only, NEVER bodies —
         # the model cannot leak details it has never seen. Denied topics are

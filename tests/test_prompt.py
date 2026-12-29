@@ -164,13 +164,13 @@ def test_pure_stage_direction_falls_back_to_plain_text():
     assert extract_dialogue("*stares at you in silence*", "Vess") == "stares at you in silence"
 
 
-def test_lore_block_sits_between_sheet_and_secrets():
+def test_lore_comes_before_all_that_changes_during_play():
     from npc.session.lore import LoreFile
 
     prompt = build_system_prompt(
         "CHARSHEET", "ADV", "", [], secrets=sheet(),
         lore=[LoreFile("guilds.md", "Nine guilds rule the docks.", 5)])
-    order = ["CHARSHEET", "Reference knowledge", "Nine guilds rule the docks.",
+    order = ["Reference knowledge", "Nine guilds rule the docks.", "CHARSHEET",
              "Knowledge you may now share", "Locked knowledge", "ADV"]
     positions = [prompt.index(p) for p in order]
     assert positions == sorted(positions)

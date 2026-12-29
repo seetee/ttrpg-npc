@@ -140,7 +140,8 @@ After the fix, 33 lines through the real app:
 - No sample line came back on `gemma4:12b` (33 and 24 lines) or `gemma4:e4b`
   (33 lines). The old code repeated one or both in the same test.
 - "Mark my words" came in 2 to 4 replies and "lowlander" in 2 to 6.
-- Leaving a line out added no measurable wait.
+- Leaving a line out added no measurable wait. With about 5 600 tokens of lore it
+  took 8.2 s on `gemma4:12b`, so lore now comes before the sheet: 0.6 s.
 - Found on the way, not fixed: from about line 16, every answer starts later
   (`gemma4:12b` 0.4 → 1.8 s, `gemma4:e4b` 0.35 → 0.9 s), with old and new code.
   Trimming the history each turn makes the model read the conversation again.
