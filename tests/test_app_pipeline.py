@@ -817,3 +817,16 @@ def test_no_budget_warning_for_openai_backend(config, campaign):
     drain(app)
     app._queue.put(None)
     assert not [e for e in of_type(app, Info) if "context window" in e.message]
+
+
+def test_a_sample_line_is_used_once_per_session(app):
+    line = "Wipe your feet. This floor is older than your language."
+    app.llm.reply = f"{line} I am Vess."
+    app.handle_line("/say who are you?")
+    app.handle_line("/say hello again")
+    drain(app)
+    app.handle_line("/reload")
+    app.handle_line("/say and again")
+    drain(app)
+    assert [line in system for system, _ in app.llm.calls] == [True, False, False]
+    assert line in app.character  # the sheet itself is untouched

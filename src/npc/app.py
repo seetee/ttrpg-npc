@@ -65,7 +65,9 @@ from .session.prompt import (
     build_system_prompt,
     extract_dialogue,
     looks_foreign,
+    samples_said,
     strip_decoration,
+    without_samples,
 )
 from .session.secrets import (
     FALLBACK_STALL,
@@ -543,7 +545,7 @@ class NPCApp:
 
     def _system_prompt(self, slot: CharacterSlot) -> str:
         return build_system_prompt(
-            slot.character,
+            without_samples(slot.character, slot.said_samples),
             self.adventure,
             slot.logbook.tail(self.config.logbook_sessions_in_prompt),
             slot.ooc_notes,
@@ -730,6 +732,7 @@ class NPCApp:
 
     def _record_npc_reply(self, slot: CharacterSlot, reply: str) -> None:
         slot.history.add_npc(reply)
+        slot.said_samples |= samples_said(slot.character, reply)
         slot.turns.append((slot.name, reply))
         self.transcript.append_turn(slot.name, reply)
         self._emit(NpcReplied(slot.name, reply))

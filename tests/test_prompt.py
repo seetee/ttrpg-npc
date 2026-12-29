@@ -1,6 +1,12 @@
 import pytest
 
-from npc.session.prompt import build_system_prompt, extract_dialogue, looks_foreign
+from npc.session.prompt import (
+    build_system_prompt,
+    extract_dialogue,
+    looks_foreign,
+    samples_said,
+    without_samples,
+)
 from npc.session.secrets import Secret, SecretsSheet
 
 
@@ -176,3 +182,40 @@ def test_lore_block_sits_between_sheet_and_secrets():
 def test_comments_in_the_sheet_are_for_the_gm_only():
     system = build_system_prompt("# Vess\n\n<!-- Looks:\na grey robe -->\n\nA priest.", "", "", [])
     assert "A priest." in system and "grey robe" not in system and "<!--" not in system
+
+
+SHEET = """# Vess
+
+**Would say** (the tone, not lines to repeat):
+
+- "Wipe your feet. This floor is older than your language."
+- "Mind the step, friend."
+- "Coin first."
+
+**Knows:** the "safe" roads.
+- "Old" is what they call the mill
+"""
+FLOOR = "Wipe your feet. This floor is older than your language."
+
+
+def test_a_sample_line_counts_as_said_when_quoted_or_nearly_so():
+    assert samples_said(SHEET, f"{FLOOR} I am Vess.") == {FLOOR}
+    assert samples_said(SHEET, "Know that this floor is older than your grief.") == {FLOOR}
+    assert samples_said(SHEET, "Mind the step, friend!") == {"Mind the step, friend."}
+
+
+def test_ordinary_speech_and_catchphrases_do_not_use_up_a_sample():
+    assert samples_said(SHEET, "Coin first. The floor is wet, mind your feet.") == set()
+
+
+def test_a_said_sample_leaves_the_sheet_and_nothing_else_does():
+    rest = without_samples(SHEET, {FLOOR})
+    assert rest == SHEET.replace(f'- "{FLOOR}"\n', "")
+    assert without_samples(SHEET, set()) == SHEET
+
+
+def test_the_heading_goes_with_the_last_sample():
+    rest = without_samples(SHEET, {FLOOR, "Mind the step, friend.", "Coin first."})
+    assert rest == '# Vess\n\n**Knows:** the "safe" roads.\n- "Old" is what they call the mill\n'
+    assert without_samples('**Would say** (x):\n\n- "Mind the step, friend."\n',
+                           {"Mind the step, friend."}) == ""
