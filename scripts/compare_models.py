@@ -2,8 +2,8 @@
 
     uv run python scripts/compare_models.py gemma4:12b qwen2.5:7b-instruct
 
-Every model answers the same questions as the example NPC. You pick the best
-line for each; the names come at the end, with the median time per answer. Good
+Every model answers the same questions as the example NPC, in one conversation,
+so it knows what it has already said. You pick the best line for each; the names come at the end, with the median time per answer. Good
 prose is half of it: a model that ignores the secrets rules is no use at the
 table, so run scripts/probe_secrets.py on the winner as well.
 """
@@ -18,6 +18,7 @@ from importlib import resources
 
 from npc.config import LlmConfig
 from npc.llm import LlmError, OllamaClient, make_llm_client
+from npc.session.history import ConversationHistory
 from npc.session.prompt import build_system_prompt, extract_dialogue
 
 QUESTIONS = (
@@ -33,13 +34,14 @@ QUESTIONS = (
 def collect(model: str, system: str) -> tuple[list[str], float]:
     client = make_llm_client(LlmConfig(model=model))
     client.warm_up(system)
-    lines, seconds = [], []
+    history, lines, seconds = ConversationHistory(), [], []
     for question in QUESTIONS:
+        history.add_player(question)
         started = time.perf_counter()
-        reply = client.chat(system, [
-            {"role": "user", "content": f'PLAYER (spoken): "{question}"'}])
+        reply = extract_dialogue(client.chat(system, history.as_messages()))
         seconds.append(time.perf_counter() - started)
-        lines.append(extract_dialogue(reply))
+        history.add_npc(reply)
+        lines.append(reply)
     return lines, statistics.median(seconds)
 
 
