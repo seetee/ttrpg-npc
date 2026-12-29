@@ -82,7 +82,7 @@ class Config:
     tts: TtsConfig = field(default_factory=TtsConfig)
     hotkey: HotkeyConfig = field(default_factory=HotkeyConfig)
     overlay: OverlayConfig = field(default_factory=OverlayConfig)
-    history_limit: int = 30
+    history_limit: int = 40
     logbook_sessions_in_prompt: int = 3
     checkpoint_every_turns: int = 20
     min_clip_seconds: float = 0.25

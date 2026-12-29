@@ -1,7 +1,7 @@
 # npc campaign configuration — every key is optional; defaults shown.
 # NOTE: these top-level keys must stay ABOVE the [sections].
 
-# history_limit = 30                # messages of dialogue kept in the prompt
+# history_limit = 40                # messages kept word for word; then the older half is summarized
 # logbook_sessions_in_prompt = 3    # previous session summaries the NPC remembers
 # checkpoint_every_turns = 20       # auto-save logbook every N player turns
 # min_clip_seconds = 0.25           # discard accidental taps shorter than this

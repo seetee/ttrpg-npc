@@ -48,7 +48,7 @@ from .events import (
     VoiceUnavailable,
     print_event,
 )
-from .llm import SUMMARIZER_SYSTEM, StreamingNotSupported
+from .llm import SUMMARIZER_SYSTEM, StreamingNotSupported, SummaryInterrupted
 from .roster import (
     CharacterSlot,
     campaign_names,
@@ -152,6 +152,7 @@ class NPCApp:
         self._lock = threading.Lock()
         self._worker: threading.Thread | None = None
         self._player_turns = 0  # campaign-global; drives checkpoint cadence
+        self._checkpoint_due = False
         self._silence_hinted = False
         self._ctx_warned = False
         self._last_turn: TurnCompleted | None = None
@@ -591,7 +592,34 @@ class NPCApp:
 
         if (self.config.checkpoint_every_turns > 0
                 and self._player_turns % self.config.checkpoint_every_turns == 0):
-            self._write_logbook_entries("checkpoint")
+            self._checkpoint_due = True
+        if self._checkpoint_due or slot.history.full:
+            self._tidy_memory(slot)
+
+    def _tidy_memory(self, slot: CharacterSlot) -> None:
+        """In the pause after a reply: put the conversation in the logbook,
+        which the NPC reads every turn, and only then forget the older half of
+        it word for word. Players come first: if somebody talks, this waits
+        until after the next reply."""
+        # never put off so long that the prompt outgrows the context window
+        urgent = slot.history.overfull
+        if self._queue.empty():
+            self._set_state_if({State.PROCESSING, State.SPEAKING}, State.IDLE)
+        elif not urgent:
+            return
+
+        def players_waiting() -> bool:
+            return self.state is not State.IDLE or not self._queue.empty()
+
+        try:
+            self._write_logbook_entries("checkpoint", None if urgent else players_waiting)
+        except SummaryInterrupted:
+            return
+        self._checkpoint_due = False
+        if slot.history.full:
+            slot.history.trim()
+        if hasattr(self.llm, "warm_up"):
+            self.llm.warm_up(self._system_prompt(slot), slot.history.as_messages())
 
     def _warn_if_over_budget(self, system: str,
                              messages: list[dict[str, str]]) -> None:
@@ -991,17 +1019,20 @@ class NPCApp:
         self._speakers[voice] = speaker
         return speaker
 
-    def _write_logbook_entries(self, kind) -> bool:
+    def _write_logbook_entries(self, kind, stop=None) -> bool:
         """Summarize every NPC with unsummarized turns into THEIR OWN logbook
         (strict per-NPC memory) — each from their own turn buffer, so an NPC
         never learns what players told someone else. One NPC's failure never
-        costs another its summary. Returns False if any failed."""
+        costs another its summary. Returns False if any failed. `stop` may
+        end it early with SummaryInterrupted; the turns stay for next time."""
         ok = True
         for slot in self.roster.values():
             if slot.player_turns == 0 or not slot.dirty:
                 continue
             try:
-                self._summarize_slot(slot)
+                self._summarize_slot(slot, stop)
+            except SummaryInterrupted:
+                raise
             except Exception as e:
                 ok = False
                 self._emit(ErrorOccurred(f"no summary written for {slot.name}: {e}"))
@@ -1010,7 +1041,7 @@ class NPCApp:
             self._emit(LogbookWritten(str(slot.logbook.path), kind))
         return ok
 
-    def _summarize_slot(self, slot: CharacterSlot) -> None:
+    def _summarize_slot(self, slot: CharacterSlot, stop=None) -> None:
         """Fold the new turns into this session's logbook entry, in pieces
         that fit the context window: the server silently drops whatever does
         not fit, and the NPC would forget the evening. Turns leave the buffer
@@ -1028,6 +1059,6 @@ class NPCApp:
             # shortcut: one turn longer than the room is cut short; split it if
             # anyone ever talks for five minutes without letting go of the key
             text = render_turns(slot.turns[:count])[:room]
-            body = self.llm.summarize_session(text, background, so_far)
+            body = self.llm.summarize_session(text, background, so_far, stop)
             slot.logbook.upsert_entry(self.session_no, date.today().isoformat(), body)
             del slot.turns[:count]

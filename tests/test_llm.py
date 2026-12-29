@@ -9,6 +9,7 @@ from npc.llm import (
     OllamaClient,
     OpenAICompatClient,
     StreamingNotSupported,
+    SummaryInterrupted,
     make_llm_client,
 )
 
@@ -325,3 +326,29 @@ def test_ollama_keeps_the_model_loaded_and_skips_thinking():
 
 def test_make_llm_client_passes_think():
     assert make_llm_client(LlmConfig(think=True)).think is True
+
+
+def test_a_summary_stops_as_soon_as_it_is_told_to():
+    client, closed = make_client(lambda r: httpx.Response(500)), []
+
+    def stream(system, messages):
+        try:
+            yield from ("a ", "b ", "c ")
+        finally:
+            closed.append(True)  # the server stops working on it too
+
+    client.chat_stream = stream
+    assert client.summarize_session("t", "", stop=lambda: False) == "a b c"
+    answers = iter([False, True])
+    with pytest.raises(SummaryInterrupted):
+        client.summarize_session("t", "", stop=lambda: next(answers))
+    assert closed == [True, True]
+
+
+def test_a_summary_works_on_a_server_without_streaming():
+    def handler(request):
+        if json.loads(request.content).get("stream"):
+            return httpx.Response(400, json={"error": "no streaming"})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "whole"}}]})
+
+    assert make_client(handler).summarize_session("t", "", stop=lambda: False) == "whole"
