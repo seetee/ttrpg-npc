@@ -103,18 +103,18 @@ LM Studio.
 
 ## 1.6.1 — a voice that doesn't repeat itself
 
-Planned on 2026-12-29, not started. The NPC quotes its own "Would say" lines word
+Built on 2026-12-29. The NPC quotes its own "Would say" lines word
 for word, and says them again once they have left its memory (`history_limit`,
 30 messages, about 15 exchanges).
 
-- [ ] Each "Would say" line is used once: when the NPC has said it, it is left out
+- [x] Each "Would say" line is used once: when the NPC has said it, it is left out
       of the prompt for the rest of the session. Answers, names and verbal tics may
       still be repeated
-- [ ] `compare_models.py` asks its questions as one conversation. Today every
-      question stands alone, so no model can know what it has already said
-- [ ] **Manner** covers speech too: `npc new` suggests one speech habit there, and
+- [x] `compare_models.py` asks its questions as one conversation. Before, every
+      question stood alone, so no model could know what it had already said
+- [x] **Manner** covers speech too: `npc new` suggests one speech habit there, and
       the example character gets one. No new field
-- [ ] Check: a conversation of about 33 lines on `gemma4:12b` and `gemma4:e4b`. No
+- [x] Check: a conversation of about 33 lines on `gemma4:12b` and `gemma4:e4b`. No
       sample line comes back, and a habit in Manner shows up in some replies, not
       all. Measure the wait after a line is left out, since the model must read the
       changed prompt again
@@ -134,6 +134,17 @@ Measured on an RTX 3060 with the example character. Few runs, so hints, not proo
   fine-tunes (2 and 0), and 5 against 1 for `gemma4:e4b`. The missing memory was
   somewhat unfair to `gemma4:e4b`. It stays first in the shortlist: it is faster,
   smaller, and asks about `deflect` secrets.
+
+After the fix, 33 lines through the real app:
+
+- No sample line came back on `gemma4:12b` (33 and 24 lines) or `gemma4:e4b`
+  (33 lines). The old code repeated one or both in the same test.
+- "Mark my words" came in 2 to 4 replies and "lowlander" in 2 to 6.
+- Leaving a line out added no measurable wait. With about 5 600 tokens of lore it
+  took 8.2 s on `gemma4:12b`, so lore now comes before the sheet: 0.6 s.
+- Found on the way, not fixed: from about line 16, every answer starts later
+  (`gemma4:12b` 0.4 → 1.8 s, `gemma4:e4b` 0.35 → 0.9 s), with old and new code.
+  Trimming the history each turn makes the model read the conversation again.
 
 ## Left out
 

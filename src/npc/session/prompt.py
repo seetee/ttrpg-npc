@@ -60,6 +60,39 @@ WRAP_UP = ("End this conversation now: answer in one short sentence, give a "
 _COMMENT = re.compile(r"<!--.*?-->\s*", re.DOTALL)  # the GM's own, e.g. the looks
 
 
+# A bullet that is nothing but a quote is a line the NPC would say.
+_SAMPLE_LINE = re.compile(r'^[-*] +["“](.+)["”][ \t]*\n?', re.MULTILINE)
+_EMPTY_WOULD_SAY = re.compile(r"^\*\*Would say\*\*[^\n]*+\s*+(?![-*] )", re.MULTILINE)
+
+
+def _spoken_words(text: str) -> list[str]:
+    return re.findall(r"\w+", re.sub(r"['’]", "", text.lower()))
+
+
+def samples_said(character: str, reply: str) -> set[str]:
+    """The sheet's sample lines that this reply used: five words in a row, or
+    the whole line if it is shorter. Up to three words is a catchphrase, which
+    may come back."""
+    heard = f" {' '.join(_spoken_words(reply))} "
+    said = set()
+    for line in _SAMPLE_LINE.findall(character):
+        words = _spoken_words(line)
+        run = min(5, len(words))
+        if run > 3 and any(f" {' '.join(words[i:i + run])} " in heard
+                           for i in range(len(words) - run + 1)):
+            said.add(line)
+    return said
+
+
+def without_samples(character: str, said: set[str]) -> str:
+    """The sheet without the sample lines the table has heard: models quote them
+    word for word, and again once the first time has left the history."""
+    if not said:
+        return character
+    rest = _SAMPLE_LINE.sub(lambda m: "" if m[1] in said else m[0], character)
+    return _EMPTY_WOULD_SAY.sub("", rest)
+
+
 def build_system_prompt(
     character: str,
     adventure: str,
@@ -70,12 +103,11 @@ def build_system_prompt(
     lore: list[LoreFile] | None = None,
 ) -> str:
     parts = [ROLE_FRAMING]
-    parts.append("# Your character sheet\n\n" + _COMMENT.sub("", character).strip())
     if lore:
-        # right after the sheet: sheet + lore change only on /reload, so the
-        # longest stable prefix stays in Ollama's KV cache; the blocks that
-        # change mid-session (secrets, logbook, OOC notes) come after
+        # first, since it can be long and changes only on /reload: whatever
+        # changes during play comes after it, so Ollama's KV cache keeps it
         parts.append(lore_block(lore))
+    parts.append("# Your character sheet\n\n" + _COMMENT.sub("", character).strip())
     if secrets is not None:
         # revealed bodies first, then the gate: hints only, NEVER bodies —
         # the model cannot leak details it has never seen. Denied topics are

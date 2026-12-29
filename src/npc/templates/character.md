@@ -14,7 +14,8 @@ monolith, and trusts devices more than people.
 village takes the shrine from her.
 
 **Manner:** calm, precise, a little formal. Helpful to those who respect the
-elder worlds, curt to those who don't.
+elder worlds, curt to those who don't. Calls strangers "lowlander", and says
+"mark my words" when she warns someone.
 
 **Knows:** the villages and the safe roads. The monolith hums louder before a
 storm. Raiders are said to camp in the eastern ruins.

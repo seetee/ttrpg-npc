@@ -78,6 +78,7 @@ class CharacterSlot:
     ooc_notes: list[str] = field(default_factory=list)
     mood: str = ""  # a key of prompt.MOODS; "" = as the sheet says
     wrap_up: bool = False  # the next reply ends the conversation
+    said_samples: set[str] = field(default_factory=set)  # sheet lines used this session
     turns: list[tuple[str, str]] = field(default_factory=list)
     player_turns: int = 0
     dirty: bool = False  # has turns not yet summarized into the logbook
