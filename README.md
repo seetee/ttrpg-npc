@@ -183,13 +183,19 @@ What an NPC needs, and what it doesn't:
 | | |
 |---|---|
 | **Needed** | A name, and one sentence about who they are |
-| **Worth a sentence each** | What they want right now, how they talk and treat strangers, what players can learn by asking, two or three lines they would say |
+| **Worth a sentence each** | What they want right now, how they treat strangers, one habit of speech, what players can learn by asking, two or three lines they would say |
 | **For you, not the model** | Looks: one sentence to read aloud, shown when you switch to the NPC |
 | **In `secrets.md`** | Anything they may only tell when you say so |
 | **Leave out** | Statistics, a long backstory, and rules like "never break character": `npc` already sees to that |
 
 In our tests a card of 55 words stayed in character as well as a sheet of 260.
 Say things plainly instead of at length. Older, longer sheets work unchanged.
+
+**A voice of their own:** put one or two habits of speech in **Manner**, such as
+`says "mark my words"` or `calls strangers "lowlander"`. In our tests they turned
+up in roughly one reply in ten. Gestures and accents are no use: the voice only reads the words.
+A line under **Would say** is used once per session, so the NPC doesn't keep
+quoting itself. Up to three words counts as a catchphrase, and may come back.
 
 A campaign is a folder of plain markdown, so everything can be edited later:
 

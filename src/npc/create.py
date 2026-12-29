@@ -19,7 +19,8 @@ FIELDS = {
     "name": ("Name", "a new name that fits the world, not one from the text below"),
     "who": ("Who", "one sentence: age, trade, place"),
     "wants": ("Wants", "what they are after right now, one sentence"),
-    "manner": ("Manner", "how they talk and treat strangers, one sentence"),
+    "manner": ("Manner", "how they treat strangers, and one habit you can hear in their words, "
+               "such as a pet phrase; no gestures"),
     "says": ("Would say", "two or three short lines they would say aloud, separated by /"),
     "knows": ("Knows", "harmless things the players can learn by asking, one or two "
               "sentences; nothing about the secret"),
