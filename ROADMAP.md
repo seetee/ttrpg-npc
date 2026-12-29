@@ -83,6 +83,10 @@
 
 - **Less repetition** ✓ — sample lines are used once, speech habits go in Manner.
 
+### v1.6.2
+
+- **Fast and mindful in long sessions** ✓ — what is forgotten is summarized first.
+
 ## Possible future work
 
 - **Streaming peek-ahead narration filter** — only if the probe starts showing
