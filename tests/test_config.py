@@ -9,7 +9,7 @@ def test_defaults_without_config_file(tmp_path):
     assert config.stt.language == "auto"
     assert config.tts.voice == "en_GB-alba-medium"
     assert config.hotkey.key == "KEY_SPACE"
-    assert config.history_limit == 30
+    assert config.history_limit == 40
 
 
 def test_overrides(tmp_path):

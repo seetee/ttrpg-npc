@@ -320,7 +320,7 @@ def npc_lore_checks(config: Config) -> list[CheckResult]:
                 slot.character, adventure,
                 slot.logbook.tail(config.logbook_sessions_in_prompt),
                 [], secrets=slot.secrets, lore=slot.lore)
-            used = estimate_tokens(system) + 1500  # history + reply allowance
+            used = estimate_tokens(system) + 2000  # history + reply allowance
             budget = config.llm.num_ctx or 4096
             if used > budget:
                 checks.append(CheckResult(

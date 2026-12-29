@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from contextlib import closing
+
 from .config import ConfigError
 
 SUMMARIZER_SYSTEM = """\
@@ -45,6 +47,10 @@ _BACKEND_ALIASES = {
 
 class LlmError(Exception):
     """An LLM failure with a friendly, actionable message for the GM."""
+
+
+class SummaryInterrupted(Exception):
+    """Somebody started talking; the summary can wait, the players can't."""
 
 
 class StreamingNotSupported(Exception):
@@ -91,8 +97,8 @@ class _ChatClient:
         """An answer in the shape of a JSON schema (Ollama only)."""
         raise LlmError("drafting needs the Ollama backend")
 
-    def warm_up(self, system: str) -> None:
-        """Get the model ready before the first line (Ollama only)."""
+    def warm_up(self, system: str, messages: list[dict[str, str]] = ()) -> None:
+        """Get the model ready before the next line (Ollama only)."""
 
     def release(self, keep_alive: str | int = "5m") -> None:
         """The session is over (Ollama only)."""
@@ -128,7 +134,9 @@ class _ChatClient:
             f"cannot reach the LLM server at {self.host} — {self._server_hint}")
 
     def summarize_session(self, transcript: str, logbook_tail: str,
-                          so_far: str = "") -> str:
+                          so_far: str = "", stop=None) -> str:
+        """`stop` is asked between words; when it says yes, the work is
+        dropped with SummaryInterrupted."""
         prompt = ""
         if logbook_tail.strip():
             prompt += ("Previous logbook entries (background ONLY — do not "
@@ -138,7 +146,19 @@ class _ChatClient:
                        f"its content):\n\n{so_far.strip()}\n\n---\n\n")
         prompt += ("CURRENT session transcript (summarize ONLY this):\n\n"
                    f"{transcript.strip()}")
-        return self.chat(SUMMARIZER_SYSTEM, [{"role": "user", "content": prompt}])
+        messages = [{"role": "user", "content": prompt}]
+        if stop is not None:
+            words = []
+            try:
+                with closing(self.chat_stream(SUMMARIZER_SYSTEM, messages)) as stream:
+                    for word in stream:
+                        if stop():
+                            raise SummaryInterrupted
+                        words.append(word)
+                return "".join(words).strip()
+            except StreamingNotSupported:
+                pass
+        return self.chat(SUMMARIZER_SYSTEM, messages)
 
     def is_up(self) -> bool:
         try:
@@ -187,10 +207,10 @@ class OllamaClient(_ChatClient):
             "keep_alive": KEEP_ALIVE,
         }
 
-    def warm_up(self, system: str) -> None:
-        """Load the model and let it read the character sheet, so the first
-        reply is as fast as the rest."""
-        request = self._request(system, [])
+    def warm_up(self, system: str, messages: list[dict[str, str]] = ()) -> None:
+        """Load the model and let it read the prompt, so the next reply is as
+        fast as the rest."""
+        request = self._request(system, list(messages))
         request["options"] = {**(request["options"] or {}), "num_predict": 1}
         self._with_retry(lambda: self._client.chat(**request))
 

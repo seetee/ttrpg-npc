@@ -146,6 +146,26 @@ After the fix, 33 lines through the real app:
   (`gemma4:12b` 0.4 → 1.8 s, `gemma4:e4b` 0.35 → 0.9 s), with old and new code.
   Trimming the history each turn makes the model read the conversation again.
 
+## 1.6.2 — fast and mindful in long sessions
+
+- [x] A full history is cut to half at once, not by a message every turn
+- [x] What is about to be dropped is summarized into the logbook first
+- [x] This runs in the pause after a reply, and stops when somebody talks
+- [x] The new prompt is read in advance, so the next reply is as fast as the rest
+
+Not built: scoring single messages and dropping the least important. Holes in a
+conversation confuse the model, and each one makes it read the rest again. The
+summary makes the same choice, but on content instead of whole messages.
+
+Measured with the real app on an RTX 3060, 31 lines on `gemma4:12b`:
+
+- First word after 0.4 s all the way; the old code went to 1.9 s at line 16.
+- Names, a gift and a refused promise from lines 1 to 3 were in the summary, and
+  the gift and the refusal in the answers, more than 20 lines later. Vess was
+  coy about the names.
+- Tidying takes about 11 s, or 5 s on `gemma4:e4b`. When a player interrupted
+  it, the whole answer came after 2.5 to 3.2 s.
+
 ## Left out
 
 An OBS dock (not possible on Wayland), our own StreamController plugin, music and

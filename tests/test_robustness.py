@@ -41,7 +41,7 @@ def test_long_session_is_summarized_in_pieces_that_fit(config):
     slot.player_turns, slot.dirty = 300, True
     seen = []
 
-    def summarize(transcript, background, so_far=""):
+    def summarize(transcript, background, so_far="", stop=None):
         seen.append((transcript, so_far))
         return f"summary {len(seen)}"
 

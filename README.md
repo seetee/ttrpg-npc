@@ -337,6 +337,12 @@ open threads), and the most recent entries are fed back to it next session. The
 logbook also auto-checkpoints every 20 player turns, so a crash costs the NPC
 at most the last few exchanges — and those are still in `sessions/`.
 
+**During a long session** the NPC remembers the latest 10 to 20 exchanges word
+for word. Older ones are condensed into the logbook before they are dropped:
+names, gifts, promises and open threads stay, small talk goes. This happens in
+the pauses, and stops at once when somebody talks. `history_limit` sets how much
+is kept word for word.
+
 Names are the hard part of speech recognition, so whisper is told which ones to
 expect: your NPCs, and the people and places in the character sheet, adventure
 notes and lore. Write a name there and it will be heard. Names that are only in

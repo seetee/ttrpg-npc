@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.2] — 2026-12-29
+
+### Changed
+
+- An NPC only forgets the wording of what is already in its logbook. Older
+  exchanges are condensed first, so names, gifts and promises last all evening.
+- `history_limit` is 40 messages by default, up from 30. A full history is cut to
+  half, instead of losing a message every turn.
+- Summaries during play stop as soon as somebody talks, and are tried again after
+  the next reply.
+
+### Fixed
+
+- Replies no longer get slower after about 15 exchanges: the wait for the first
+  word went from 0.4 to 1.9 s on `gemma4:12b`, and now stays at 0.4 s.
+
 ## [1.6.1] — 2026-12-29
 
 ### Changed
