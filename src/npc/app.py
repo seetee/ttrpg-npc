@@ -666,11 +666,14 @@ class NPCApp:
             return self.state is not State.IDLE or not self._queue.empty()
 
         try:
-            self._write_logbook_entries("checkpoint", None if urgent else players_waiting)
+            saved = self._write_logbook_entries("checkpoint",
+                                                None if urgent else players_waiting)
         except SummaryInterrupted:
             return
         self._checkpoint_due = False
         if slot.history.full:
+            if not saved and not urgent:
+                return  # it is not in the logbook: keep the words, try again later
             slot.history.trim()
         if hasattr(self.llm, "warm_up"):
             self.llm.warm_up(self._system_prompt(slot), slot.history.as_messages())
