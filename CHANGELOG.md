@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.3] — 2026-12-30
+
+### Security
+
+- PDF lore needs `pypdf` 7.2 or later. Older versions have known security holes.
+- The source package holds only the project's own files. In 1.0.0 and 1.0.1 it also
+  held the author's local editor settings; no passwords or keys.
+
+### Fixed
+
+- The install commands ask for Python 3.14: with 3.15 the installation fails,
+  because `onnxruntime` does not support it yet.
+- `piper-tts` stays below 2.0, which will not work with this version of `npc`.
+- An empty summary from the model never replaces what the logbook already says.
+- If a summary fails, the NPC keeps the conversation word for word a while longer,
+  instead of forgetting what is not in the logbook.
+- A double-click on Talk in the panel can no longer leave the microphone open.
+
 ## [1.7.2] — 2026-12-30
 
 ### Changed
