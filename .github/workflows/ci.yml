@@ -8,6 +8,12 @@ on:
 jobs:
   checks:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.14"]  # the oldest and newest we support
+    env:
+      UV_PYTHON: ${{ matrix.python }}
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6
@@ -17,3 +23,7 @@ jobs:
         run: uv run ruff check .
       - name: Unit tests
         run: uv run pytest
+      - name: Unit tests with the newest libraries, as PyPI users get them
+        run: |
+          uv sync --upgrade --group dev
+          uv run pytest
