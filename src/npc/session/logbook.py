@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import tempfile
@@ -97,6 +98,10 @@ class Transcript:
     def __init__(self, sessions_dir: Path, now: datetime | None = None):
         stamp = (now or datetime.now()).strftime("%Y-%m-%d-%H%M")
         self.path = sessions_dir / f"{stamp}-transcript.md"
+        again = 2
+        while self.path.exists():  # started twice within a minute
+            self.path = sessions_dir / f"{stamp}-{again}-transcript.md"
+            again += 1
 
     def append_turn(self, speaker: str, text: str) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -107,3 +112,52 @@ class Transcript:
         if self.path.exists():
             return self.path.read_text(encoding="utf-8")
         return ""
+
+
+class Unsaved:
+    """The turns that are not in a logbook yet, on disk next to the transcript.
+    The file exists only while there are any, so one that is still there at the
+    next start belongs to a session that never ended properly."""
+
+    def __init__(self, path: Path, session_no: int, date: str,
+                 npcs: dict[str, list[tuple[str, str]]] | None = None):
+        self.path = path
+        self.session_no = session_no
+        self.date = date
+        self.npcs = npcs or {}  # character file stem -> turns
+
+    @classmethod
+    def beside(cls, transcript: Transcript, session_no: int) -> Unsaved:
+        name = transcript.path.name.removesuffix("-transcript.md") + "-unsaved.json"
+        return cls(transcript.path.with_name(name), session_no,
+                   datetime.now().date().isoformat())
+
+    @classmethod
+    def left_behind(cls, sessions_dir: Path) -> list[Unsaved]:
+        """Sessions that never reached the logbook, oldest first."""
+        # shortcut: a campaign open in two windows offers the other's session
+        # too; add a lock file if anyone ever plays that way
+        found = []
+        for path in sorted(sessions_dir.glob("*-unsaved.json")):
+            try:
+                data = json.loads(read_text(path))
+                found.append(cls(path, int(data["session_no"]), str(data["date"]), {
+                    stem: [(str(who), str(text)) for who, text in turns]
+                    for stem, turns in data["npcs"].items()}))
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                continue  # damaged by hand; the transcript still has every word
+        return found
+
+    @property
+    def player_lines(self) -> int:
+        return sum(who == "PLAYER" for turns in self.npcs.values() for who, _ in turns)
+
+    def write(self, npcs: dict[str, list[tuple[str, str]]]) -> None:
+        self.npcs = npcs
+        if not npcs:
+            self.path.unlink(missing_ok=True)
+            return
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        _atomic_write(self.path, json.dumps(
+            {"session_no": self.session_no, "date": self.date, "npcs": npcs},
+            ensure_ascii=False, indent=1))

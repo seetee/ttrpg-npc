@@ -127,7 +127,7 @@ class SessionEnding(Event):
 @dataclass(frozen=True, slots=True)
 class LogbookWritten(Event):
     path: str
-    kind: Literal["save", "checkpoint", "end"]
+    kind: Literal["save", "checkpoint", "end", "rescue"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -255,7 +255,8 @@ def format_event(event: Event) -> str | None:
         case LogbookWritten(path=path, kind=kind):
             return {"save": f"[logbook saved: {path}]",
                     "checkpoint": "[logbook checkpoint written]",
-                    "end": f"[logbook updated: {path}]"}[kind]
+                    "end": f"[logbook updated: {path}]",
+                    "rescue": f"[logbook updated: {path}]"}[kind]
         case ConfigReloaded(applied=applied, restart_needed=restart_needed):
             text = f"[reloaded: {', '.join(applied)}]"
             if restart_needed:
