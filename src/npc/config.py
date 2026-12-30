@@ -82,6 +82,7 @@ class Config:
     tts: TtsConfig = field(default_factory=TtsConfig)
     hotkey: HotkeyConfig = field(default_factory=HotkeyConfig)
     overlay: OverlayConfig = field(default_factory=OverlayConfig)
+    first_npc: str = ""  # who opens the session; "" = the first in the roster
     history_limit: int = 40
     logbook_sessions_in_prompt: int = 3
     checkpoint_every_turns: int = 20
@@ -184,7 +185,7 @@ def load_config(campaign_dir: Path) -> Config:
 
     top = {
         k: data[k]
-        for k in ("history_limit", "logbook_sessions_in_prompt",
+        for k in ("first_npc", "history_limit", "logbook_sessions_in_prompt",
                   "checkpoint_every_turns", "min_clip_seconds")
         if k in data
     }
@@ -198,6 +199,9 @@ def load_config(campaign_dir: Path) -> Config:
         overlay=section(OverlayConfig, "overlay"),
         **top,
     )
+    if not isinstance(config.first_npc, str):
+        raise ConfigError(f'{toml_path}: first_npc must be a name in quotes, '
+                          f'e.g. first_npc = "vess", got {config.first_npc!r}')
     if config.hotkey.mode not in ("hold", "tap"):
         raise ConfigError(f'{toml_path}: hotkey.mode must be "hold" or "tap", '
                           f"got {config.hotkey.mode!r}")

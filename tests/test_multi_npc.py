@@ -4,7 +4,7 @@ and per-character voices — all with fakes, no hardware."""
 import pytest
 
 from npc.app import NPCApp
-from npc.config import load_config
+from npc.config import ConfigError, load_config
 from npc.events import (
     Info,
     LogbookWritten,
@@ -285,3 +285,27 @@ def test_lore_is_strictly_per_npc(multi_campaign, multi_app):
     multi_app.handle_line("/say what do you know about smithing?")
     drain(multi_app)
     assert "quenched in brine" not in multi_app.llm.calls[-1][0]
+
+
+# ---------- who opens the session ----------
+
+@pytest.mark.parametrize("name,opens,warns", [
+    ("korval", "Korval the Red", False),
+    ("Korval the Red", "Korval the Red", False),
+    ("", "Vess of the Glass Monolith", False),
+    ("korvla", "Vess of the Glass Monolith", True),
+])
+def test_first_npc_opens_the_session(multi_campaign, name, opens, warns):
+    path = multi_campaign / "config.toml"
+    path.write_text(f'first_npc = "{name}"\n' + path.read_text(encoding="utf-8"),
+                    encoding="utf-8")
+    events = []
+    app = NPCApp(load_config(multi_campaign), llm=FakeLLM(), on_event=events.append)
+    assert app.npc_name == opens
+    assert any("first_npc" in str(e) for e in events) == warns
+
+
+def test_first_npc_must_be_text(multi_campaign):
+    (multi_campaign / "config.toml").write_text("first_npc = 1\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="first_npc"):
+        load_config(multi_campaign)

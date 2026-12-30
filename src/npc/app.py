@@ -55,6 +55,7 @@ from .roster import (
     load_slot,
     next_chunk,
     render_turns,
+    resolve_npc,
 )
 from .session.logbook import Transcript, Unsaved
 from .session.lore import estimate_tokens, suggest_num_ctx
@@ -192,6 +193,19 @@ class NPCApp:
 
     # ---------- lifecycle ----------
 
+    def _first_npc(self) -> CharacterSlot:
+        """Who opens the session. A misspelled name must not stop the game."""
+        name = self.config.first_npc
+        found = resolve_npc(self.roster, name) if name.strip() else []
+        if not isinstance(found, list):
+            return found
+        first = next(iter(self.roster.values()))
+        if name.strip():
+            self._emit(ErrorOccurred(
+                f"first_npc = {name!r} in config.toml matches "
+                f"{'several NPCs' if found else 'no NPC'} — starting with {first.name}"))
+        return first
+
     def _load_roster(self) -> None:
         """Discover character files. On /reload, existing slots are refreshed
         IN PLACE (the worker may hold a slot reference mid-turn) and their
@@ -220,7 +234,7 @@ class NPCApp:
             self._emit(Info(f"[character files removed: {', '.join(sorted(gone))} "
                             "— keeping their memory until /end]"))
         if not hasattr(self, "active"):
-            self.active = next(iter(self.roster.values()))
+            self.active = self._first_npc()
             self.speaker = self._speaker_for(self.active)
         if self.config.adventure_file.exists():
             self.adventure = read_text(self.config.adventure_file)
@@ -994,8 +1008,6 @@ class NPCApp:
     def _cmd_npc(self, arg: str) -> None:
         """Main thread: resolve the name and enqueue the switch (it must
         serialize with in-flight turns); bare /npc lists the roster."""
-        from .roster import resolve_npc
-
         if not arg:
             self._emit(Info(self._roster_listing()))
             return

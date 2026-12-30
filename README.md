@@ -287,6 +287,33 @@ korval = "en_GB-northern_english_male-medium"   # characters/korval.md
 original `character.md` keeps working unchanged alongside (or instead of)
 `characters/`.
 
+The session opens with the first NPC by file name. To choose another one, add
+this to `config.toml`, above the first `[section]`:
+
+```toml
+first_npc = "korval"   # characters/korval.md
+```
+
+### Back up or move a campaign
+
+A campaign is one folder with everything in it, your secrets and transcripts too.
+Pack it into a file:
+
+```bash
+tar -czf ~/mygame.tar.gz -C campaigns mygame
+```
+
+On another computer, in the folder where you run `npc`:
+
+```bash
+mkdir -p campaigns
+tar -xzf ~/mygame.tar.gz -C campaigns
+```
+
+`config.toml` comes along, so check `model` and `microphone` there: the other
+computer may need its own. Models and voices are not in the folder;
+`npc doctor --fix` offers to download them.
+
 ### Example campaigns
 
 Two complete campaigns ship in [`examples/`](examples/) — play them as-is, or

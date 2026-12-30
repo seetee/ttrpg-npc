@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.1] — 2026-12-30
+
+### Added
+
+- `first_npc` in `config.toml` chooses who opens the session.
+- The README shows how to back up a campaign or move it to another computer.
+
 ## [1.7.0] — 2026-12-30
 
 ### Added
