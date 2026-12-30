@@ -87,7 +87,9 @@ sessions.
    English (the TTS voice's language) by prompt rules plus a detector with
    a corrective re-ask — the prompt alone doesn't survive baiting.
 5. **Crash-safe writes.** Logbooks and secrets write via temp-file +
-   `os.replace`; transcripts append per turn. A crash costs nothing.
+   `os.replace`; transcripts append per turn. Turns that are not in a logbook
+   yet also sit in `sessions/*-unsaved.json`, and the next start offers to
+   save them. A crash costs nothing.
 
 ## Seams
 

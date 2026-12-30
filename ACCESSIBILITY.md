@@ -19,7 +19,8 @@ of conformance. No full audit has been made.
 - **Without hearing:** the overlay shows the player's line and the reply as
   text, live. The terminal prints both.
 - **Without seeing the overlay:** each finished line is announced once to
-  screen readers, and so are "Listening" and "Thinking".
+  screen readers, and so are "Listening", "Thinking" and who the players are
+  talking to.
 - **Without watching the terminal:** `cues = true` under `[audio]` plays short
   tones for listening, heard you and try again.
 - **Without remembering commands:** the terminal says what typing does, shows the

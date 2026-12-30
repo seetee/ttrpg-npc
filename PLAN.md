@@ -166,6 +166,20 @@ Measured with the real app on an RTX 3060, 31 lines on `gemma4:12b`:
 - Tidying takes about 11 s, or 5 s on `gemma4:e4b`. When a player interrupted
   it, the whole answer came after 2.5 to 3.2 s.
 
+## 1.7.0 — no session lost
+
+From a real accident on 2026-12-30: `/exit` suggested `/quit`, which threw the
+conversation away.
+
+- [x] `/exit` works, and `/quit` asks before it drops an unsaved conversation
+- [x] The next start offers to rescue a session that never ended properly
+- [x] A "no" is remembered; the transcript is never changed or deleted
+- [x] Two sessions started within a minute get a transcript each
+- [x] The start says who else is here; the overlay always introduces the NPC
+
+The rescue reads its own small file instead of the transcript, which can't tell
+which NPC a game master's note was for.
+
 ## Left out
 
 An OBS dock (not possible on Wayland), our own StreamController plugin, music and

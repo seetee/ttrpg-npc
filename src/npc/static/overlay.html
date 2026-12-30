@@ -258,18 +258,29 @@ function renderState() {
   wake();
 }
 
+function introduce(name) {
+  el("name").textContent = name;
+  el("reply-label").textContent = name.split(" ")[0];
+  el("last-line").textContent = `Talking to ${name}`;
+  el("player").textContent = "";           // the shown exchange was another NPC's
+  el("reply").textContent = "";
+  streamed = "";
+  pondering = false;                       // and so was any pending request
+  renderState();                           // also brings a faded plate back
+}
+
 function handle(event) {
   switch (event.type) {
-    case "Hello":
-      if (event.npc_name) {
-        el("name").textContent = event.npc_name;
-        el("reply-label").textContent = event.npc_name.split(" ")[0];
-      }
-      if (event.session_no) {
-        el("session").textContent =
-          `SESSION ${String(event.session_no).padStart(2, "0")}`;
+    case "Hello": {
+      const session = `SESSION ${String(event.session_no ?? "··").padStart(2, "0")}`;
+      // a reconnect in the middle of a conversation keeps what is on screen
+      if (event.npc_name !== el("name").textContent
+          || session !== el("session").textContent) {
+        el("session").textContent = session;
+        introduce(event.npc_name ?? "npc");
       }
       break;
+    }
     case "StateChanged":
       state = event.state;                 // idle|recording|processing|speaking
       renderState();
@@ -279,13 +290,7 @@ function handle(event) {
       renderState();
       break;
     case "NpcSwitched":
-      el("name").textContent = event.npc_name;
-      el("reply-label").textContent = event.npc_name.split(" ")[0];
-      el("player").textContent = "";       // the shown exchange was the old NPC's
-      el("reply").textContent = "";
-      streamed = "";
-      pondering = false;                   // any pending request was the old NPC's
-      renderState();
+      introduce(event.npc_name);
       break;
     case "PlayerSpoke":
       el("player").textContent = event.text;

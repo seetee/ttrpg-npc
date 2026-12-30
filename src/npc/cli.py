@@ -446,6 +446,8 @@ def cmd_run(args) -> int:
 
     app = NPCApp(config, llm=llm, transcriber=transcriber, recorder=recorder,
                  speaker=speaker, make_speaker=make_speaker, on_event=on_event)
+    if sys.stdin.isatty():
+        rescue_sessions(app)
 
     if config.overlay.enabled or args.overlay:
         from .overlay import OverlayServer
@@ -494,20 +496,53 @@ def cmd_run(args) -> int:
 
 
 def end_session(app, action: str, ask=input) -> None:
-    """Leave the session without losing the NPC's memory by accident: Ctrl-C
-    and Ctrl-D ask first, and a failed summary can be retried."""
-    def yes(question: str) -> bool:
-        try:
-            return ask(question).strip().lower() in ("", "y", "yes")
-        except (EOFError, KeyboardInterrupt):
-            return False
+    """Leave the session without losing the NPC's memory by accident: every
+    way out but /end asks first, and a failed summary can be retried."""
+    answer = None
+    if action != "end" and app.has_unsaved_turns:
+        answer = _yes("Save the session to the logbook before leaving? [Y/n] ", ask)
+    while not app.shutdown(summarize=action == "end" or answer is True):
+        if not _yes("The summary was not saved. Try again? [Y/n] ", ask):
+            print("Not summarized; npc offers it again the next time you start.\n"
+                  f"The full transcript is in {app.transcript.path}")
+            return
+    if answer is False:
+        app.forget_unsaved()
 
-    summarize = action == "end" or (
-        action == "interrupt" and app.has_unsaved_turns
-        and yes("Save the session to the logbook before leaving? [Y/n] "))
-    while not app.shutdown(summarize=summarize):
-        if not yes("The summary was not saved. Try again? [Y/n] "):
-            print(f"Not summarized. The full transcript is in {app.transcript.path}")
+
+def _yes(question: str, ask=input) -> bool | None:
+    """Enter means yes. None: closed or interrupted, so nobody decided."""
+    try:
+        return ask(question).strip().lower() in ("", "y", "yes")
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return None
+
+
+def rescue_sessions(app, ask=input) -> None:
+    """Offer what a closed window, a crash or a flat battery left behind."""
+    from .session.logbook import Unsaved
+
+    for old in Unsaved.left_behind(app.config.sessions_dir):
+        names = " and ".join(slot.name for slot in app.roster.values()
+                             if slot.stem in old.npcs)
+        if not names:
+            continue  # the NPC is gone from the campaign, and its logbook too
+        lines = "1 line" if old.player_lines == 1 else f"{old.player_lines} lines"
+        answer = _yes(f"The session with {names} on {old.date} ({lines}) is not in "
+                      "the logbook. Add it now? [Y/n] ", ask)
+        if answer is None:
+            return
+        if not answer:
+            old.write({})
+            continue
+        print("Adding it to the logbook…")
+        try:
+            saved = app.rescue(old)
+        except KeyboardInterrupt:
+            saved = False
+        if not saved:
+            print("It stays on disk; npc asks again the next time you start.")
             return
 
 
@@ -555,8 +590,8 @@ def quickstart(app, config, voice_on: bool) -> str:
     lines.append("  /say <text>       typed player line — the NPC answers aloud")
     lines.append("  <text> + Enter    GM note to the NPC (\"be more hostile\")")
     if len(app.roster) > 1:
-        lines.append(f"  /npc <name>       switch NPC ({len(app.roster)} in "
-                     "this campaign)")
+        others = ", ".join(s.name for s in app.roster.values() if s is not app.active)
+        lines.append(f"  /npc <name>       switch NPC — also here: {others}")
     locked = sum(len(slot.secrets.locked()) for slot in app.roster.values())
     if locked:
         clue = "clue" if locked == 1 else "clues"

@@ -13,7 +13,6 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable
-from datetime import date
 
 from .audio.player import PlaybackError
 from .audio.recorder import AudioClip
@@ -57,7 +56,7 @@ from .roster import (
     next_chunk,
     render_turns,
 )
-from .session.logbook import Transcript
+from .session.logbook import Transcript, Unsaved
 from .session.lore import estimate_tokens, suggest_num_ctx
 from .session.prompt import (
     MOODS,
@@ -106,7 +105,7 @@ _SESSION = {
     "/status": ("", "state, model, session number, turn timings"),
     "/help": ("", "this text"),
     "/end": ("", "save the summary and exit"),
-    "/quit": ("", "exit WITHOUT saving a summary"),
+    "/quit": ("", "exit; asks first if something is not saved (also /exit)"),
 }
 COMMANDS = {**_TALKING, **_SECRETS, **_SESSION}
 
@@ -163,8 +162,8 @@ class NPCApp:
         self.active: CharacterSlot
         self._load_roster()
         # the campaign session clock is shared across every NPC's logbook
-        self.session_no = max(slot.logbook.next_session_number()
-                              for slot in self.roster.values())
+        self.session_no = self._next_session_number()
+        self._unsaved = Unsaved.beside(self.transcript, self.session_no)
 
         if self.recorder is not None:
             self.recorder.on_auto_stop = self.on_auto_stop
@@ -274,6 +273,48 @@ class NPCApp:
     @property
     def has_unsaved_turns(self) -> bool:
         return any(s.dirty and s.player_turns > 0 for s in self.roster.values())
+
+    def _next_session_number(self) -> int:
+        """Past every logbook, and past sessions that still wait to be saved."""
+        return max([slot.logbook.next_session_number() for slot in self.roster.values()]
+                   + [old.session_no + 1
+                      for old in Unsaved.left_behind(self.config.sessions_dir)])
+
+    def rescue(self, old: Unsaved) -> bool:
+        """Before start(): write a session that never ended properly into the
+        logbooks, as the session it was. Returns False if it failed; whatever
+        is not saved then stays on disk for the next start."""
+        current, self._unsaved, self.session_no = self._unsaved, old, old.session_no
+        for slot in self.roster.values():
+            slot.turns = list(old.npcs.get(slot.stem, ()))
+            slot.dirty = bool(slot.turns)
+            slot.player_turns = int(slot.dirty)
+        try:
+            return self._write_logbook_entries("rescue")
+        finally:
+            for slot in self.roster.values():
+                slot.turns, slot.player_turns, slot.dirty = [], 0, False
+            self.session_no = current.session_no = self._next_session_number()
+            self._unsaved = current
+
+    def forget_unsaved(self) -> None:
+        """The GM chose not to save: don't ask again at the next start."""
+        self._unsaved.write({})
+
+    def _log_turn(self, slot: CharacterSlot, speaker: str, text: str,
+                  shown: tuple[str, str] | None = None) -> None:
+        """Every turn goes to the NPC's memory and to disk; `shown` is what the
+        transcript says when that differs."""
+        slot.turns.append((speaker, text))
+        self.transcript.append_turn(*(shown or (speaker, text)))
+        self._save_unsaved()
+
+    def _save_unsaved(self) -> None:
+        # GM notes alone are not a conversation, here as in _write_logbook_entries
+        self._unsaved.write({
+            slot.stem: slot.turns for slot in self.roster.values()
+            if slot.turns and (slot.player_turns
+                               or any(who == "PLAYER" for who, _ in slot.turns))})
 
     def shutdown(self, summarize: bool) -> bool:
         """Returns False when the summary failed; calling again retries it."""
@@ -393,7 +434,7 @@ class NPCApp:
     # ---------- typed input (main thread) ----------
 
     def handle_line(self, line: str) -> str:
-        """Returns "ok", "end" (quit + summarize) or "quit" (no summary)."""
+        """Returns "ok", "end" (quit + summarize) or "quit" (asks if unsaved)."""
         line = line.strip()
         if not line:
             return "ok"
@@ -460,7 +501,7 @@ class NPCApp:
                 self._emit(Info(HELP))
             case "/end":
                 return "end"
-            case "/quit":
+            case "/quit" | "/exit":
                 return "quit"
             case _:
                 import difflib
@@ -560,8 +601,7 @@ class NPCApp:
         self._set_state_if({State.IDLE}, State.PROCESSING)
         slot = self.active  # switches also run on this thread — stable for the turn
         slot.history.add_player(text)
-        slot.turns.append(("PLAYER", text))
-        self.transcript.append_turn(self._player_tag(slot), text)
+        self._log_turn(slot, "PLAYER", text, shown=(self._player_tag(slot), text))
         system = self._system_prompt(slot)
         messages = slot.history.as_messages()
         manner = ([MOODS[slot.mood]] if slot.mood else []) + [WRAP_UP] * slot.wrap_up
@@ -761,8 +801,7 @@ class NPCApp:
     def _record_npc_reply(self, slot: CharacterSlot, reply: str) -> None:
         slot.history.add_npc(reply)
         slot.said_samples |= samples_said(slot.character, reply)
-        slot.turns.append((slot.name, reply))
-        self.transcript.append_turn(slot.name, reply)
+        self._log_turn(slot, slot.name, reply)
         self._emit(NpcReplied(slot.name, reply))
 
     def _add_ooc(self, text: str, emit: bool = True,
@@ -774,9 +813,8 @@ class NPCApp:
         slot = slot or self.active
         slot.ooc_notes.append(text)
         slot.history.add_ooc(text)
-        slot.turns.append(("GM", text))
         slot.dirty = True
-        self.transcript.append_turn("GM", text)
+        self._log_turn(slot, "GM", text)
         if emit:
             self._emit(GmNoteAdded(text))
 
@@ -917,9 +955,9 @@ class NPCApp:
         secret.revealed = f"session {self.session_no}"
         if slot.secrets_path is not None:
             self._write_back_reveal(slot.secrets_path, secret)
-        slot.turns.append(("GM", f"revealed the secret ({secret.id}): {secret.hint}"))
         slot.dirty = True
-        self.transcript.append_turn("GM", f"[revealed secret ({secret.id}): {secret.hint}]")
+        self._log_turn(slot, "GM", f"revealed the secret ({secret.id}): {secret.hint}",
+                       shown=("GM", f"[revealed secret ({secret.id}): {secret.hint}]"))
 
     def _write_back_reveal(self, path, secret: Secret) -> None:
         """Mark the secret in the file AS IT IS NOW — the GM may have edited
@@ -1060,5 +1098,6 @@ class NPCApp:
             # anyone ever talks for five minutes without letting go of the key
             text = render_turns(slot.turns[:count])[:room]
             body = self.llm.summarize_session(text, background, so_far, stop)
-            slot.logbook.upsert_entry(self.session_no, date.today().isoformat(), body)
+            slot.logbook.upsert_entry(self.session_no, self._unsaved.date, body)
             del slot.turns[:count]
+            self._save_unsaved()

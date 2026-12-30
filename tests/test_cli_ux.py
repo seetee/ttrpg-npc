@@ -108,7 +108,7 @@ def test_quickstart_multi_npc_line(campaign):
                                                        encoding="utf-8")
     app = app_for(campaign)
     text = quickstart(app, load_config(campaign), voice_on=True)
-    assert "/npc <name>       switch NPC (2 in" in text
+    assert "/npc <name>       switch NPC — also here: " in text
 
 
 def test_unknown_command_suggests_closest(campaign):

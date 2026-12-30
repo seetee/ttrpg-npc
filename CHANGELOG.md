@@ -7,9 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0] — 2026-12-30
+
+### Added
+
+- A session that ended with a closed window, a crash or a flat battery is found at
+  the next start, and `npc` offers to add it to the logbook.
+- `/exit` does the same as `/quit`.
+
+### Changed
+
+- `/quit` asks before it drops a conversation that is not in the logbook.
+- The start screen names the other NPCs in the campaign.
+
 ### Fixed
 
 - `npc doctor` says so when the folder is not a campaign, instead of "All good".
+- Two sessions started within the same minute no longer share a transcript.
+- The TV overlay shows the NPC's name when a new session starts, without lines from
+  the last one, and screen readers hear who is speaking.
 
 ## [1.6.2] — 2026-12-29
 
