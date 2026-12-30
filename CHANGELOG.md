@@ -313,5 +313,6 @@ tap-to-talk, overlay, doctor --fix, timings), v2.1 (multiple NPCs, gated
 secrets, UTF-8 + onboarding, lore), and v2.2 (LAN overlay, docs) — see
 `ROADMAP.md` for the map.
 
+[1.7.3]: https://github.com/seetee/ttrpg-npc/releases/tag/v1.7.3
 [1.0.1]: https://github.com/seetee/ttrpg-npc/releases/tag/v1.0.1
 [1.0.0]: https://github.com/seetee/ttrpg-npc/releases/tag/v1.0.0

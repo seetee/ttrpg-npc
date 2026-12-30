@@ -199,11 +199,21 @@ Everything changed since 1.0.1, before publishing.
 - [x] An empty or failed summary never costs the NPC its memory
 - [x] A double-click on Talk never leaves the microphone open
 
+Published on GitHub and PyPI on 2026-12-30.
+
+## Next: try it for real
+
+Nothing is being built. These need the real devices:
+
+- [ ] `npc tune` on the laptop, installed from PyPI; also tests the first downloads
+- [ ] `npc deck` with the real Stream Deck
+- [ ] The overlay inside OBS, seen from the sofa
+- [ ] A whole evening of play
+
 ## Left out
 
 An OBS dock (not possible on Wayland), our own StreamController plugin, music and
 sound effects, spoken fillers, and a tablet panel for the game master (it shows
 secrets, so it needs pairing first).
 
-Retrieval for large lore, agent frameworks, a new TTS engine, and dependency
-upgrades (their own round of testing).
+Retrieval for large lore, agent frameworks, and a new TTS engine.

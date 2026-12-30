@@ -96,7 +96,21 @@
 
 - **Choose who opens** ✓ — `first_npc` in `config.toml`.
 
+### v1.7.2
+
+- **A smaller overlay** ✓ — slim until somebody speaks, and no session number.
+
+### v1.7.3
+
+- **Second audit** ✓ — safer libraries, a clean source package, and no memory
+  lost to a failed summary. The first release on PyPI since 1.0.1.
+
 ## Possible future work
+
+- **Python 3.15** — when `onnxruntime` supports it, drop `--python 3.14` from the
+  README and raise `.python-version`.
+- **piper-tts 2.0** — it renames the package `piper` to `piper_tts`. Change the
+  imports and `download_hint`, then lift the `<2` limit.
 
 - **A tablet panel for the game master** — it shows secrets, so it needs pairing.
 
