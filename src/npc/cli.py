@@ -269,10 +269,25 @@ def cmd_init(args) -> int:
     return 0
 
 
+def _is_campaign(args, campaign_dir: Path) -> bool:
+    """Whether there is an NPC to play here; says what to do when there isn't."""
+    from .roster import discover_character_files
+
+    if discover_character_files(campaign_dir):
+        return True
+    where = "the current directory" if args.campaign == "." else str(campaign_dir)
+    print(f"{where} is not a campaign (no character.md or characters/*.md).\n"
+          f"Point at one (npc {args.command} campaigns/mygame) or create one: "
+          "npc init campaigns/mygame", file=sys.stderr)
+    return False
+
+
 def cmd_doctor(args) -> int:
     from .doctor import apply_fixes, print_report, run_checks
 
     config = load_config(Path(args.campaign))
+    if not _is_campaign(args, config.campaign_dir):
+        return 1
     print(f"Checking setup for {config.campaign_dir} …")
     checks = run_checks(config, deep=True)
     print_report(checks)
@@ -360,15 +375,8 @@ def cmd_run(args) -> int:
     from .events import NpcSwitched, TurnCompleted, format_timings, print_event
     from .llm import make_llm_client
 
-    from .roster import discover_character_files
-
     config = load_config(Path(args.campaign))
-    if not discover_character_files(config.campaign_dir):
-        where = ("the current directory" if args.campaign == "."
-                 else str(config.campaign_dir))
-        print(f"{where} is not a campaign (no character.md or characters/*.md).\n"
-              "Point at one (npc run campaigns/mygame) or create one: "
-              "npc init campaigns/mygame", file=sys.stderr)
+    if not _is_campaign(args, config.campaign_dir):
         return 1
 
     remember_campaign(config.campaign_dir)

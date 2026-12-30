@@ -2,9 +2,12 @@
 
 import textwrap
 
+import pytest
+
 from npc.app import NPCApp
 from npc.cli import (
     init_campaign,
+    main,
     quickstart,
     run_init_wizard,
     skeleton_character,
@@ -160,10 +163,7 @@ def test_overlay_announcement_lines():
 
 
 def test_version_flag(capsys):
-    import pytest
-
     from npc import __version__
-    from npc.cli import main
 
     with pytest.raises(SystemExit) as exc:
         main(["--version"])
@@ -198,3 +198,15 @@ def test_npc_alone_opens_this_campaign_or_the_last_one(campaign, tmp_path, monke
     cli.remember_campaign(tmp_path / "deleted-since")
     assert cli.main([]) == 0
     assert opened == [str(campaign), str(campaign)]
+
+
+@pytest.mark.parametrize("command", ["doctor", "run"])
+def test_a_folder_without_an_npc_is_refused(command, tmp_path, monkeypatch, capsys):
+    def no_checks(*_args, **_kwargs):
+        raise AssertionError("checked a folder that is not a campaign")
+
+    monkeypatch.setattr("npc.doctor.run_checks", no_checks)
+    missing = tmp_path / "campaigns" / "example"
+    assert main([command, str(missing)]) == 1
+    err = capsys.readouterr().err
+    assert f"{missing} is not a campaign" in err and f"npc {command} " in err
