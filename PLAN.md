@@ -180,6 +180,11 @@ conversation away.
 The rescue reads its own small file instead of the transcript, which can't tell
 which NPC a game master's note was for.
 
+## 1.7.1 — choose who opens
+
+- [x] `first_npc` in `config.toml`; a name that doesn't match warns and starts anyway
+- [x] README: back up or move a campaign with `tar`, so no command is needed
+
 ## Left out
 
 An OBS dock (not possible on Wayland), our own StreamController plugin, music and

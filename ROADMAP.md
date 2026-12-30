@@ -92,10 +92,12 @@
 - **No session lost** ✓ — `/quit` asks, and the next start rescues what a closed
   window or a crash left behind.
 
+### v1.7.1
+
+- **Choose who opens** ✓ — `first_npc` in `config.toml`.
+
 ## Possible future work
 
-- **Pack and move a campaign** — one command to back it up or take it to another
-  computer; `campaigns/` is not in Git.
 - **A tablet panel for the game master** — it shows secrets, so it needs pairing.
 
 - **Streaming peek-ahead narration filter** — only if the probe starts showing
