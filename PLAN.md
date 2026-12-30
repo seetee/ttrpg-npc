@@ -185,6 +185,11 @@ which NPC a game master's note was for.
 - [x] `first_npc` in `config.toml`; a name that doesn't match warns and starts anyway
 - [x] README: back up or move a campaign with `tar`, so no command is needed
 
+## 1.7.2 — a smaller overlay
+
+- [x] Only the name and state until somebody speaks
+- [x] No session number: the players know which evening it is
+
 ## Left out
 
 An OBS dock (not possible on Wayland), our own StreamController plugin, music and
