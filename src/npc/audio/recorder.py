@@ -138,10 +138,11 @@ class MicRecorder:
         def callback(indata, frames, time_info, status):
             blocks.append(indata.copy())
 
-        self._stream = sd.InputStream(samplerate=SAMPLE_RATE, channels=1,
-                                      dtype="int16", device=self.device,
-                                      callback=callback)
-        self._stream.start()
+        with self._lock:  # a stop() meanwhile waits, or the microphone stays open
+            self._stream = sd.InputStream(samplerate=SAMPLE_RATE, channels=1,
+                                          dtype="int16", device=self.device,
+                                          callback=callback)
+            self._stream.start()
         if auto_stop:
             threading.Thread(target=self._watch, args=(stopped,), daemon=True,
                              name="speech-end").start()

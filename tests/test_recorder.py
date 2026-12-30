@@ -156,3 +156,29 @@ def test_an_old_watcher_cannot_end_the_next_recording(streams):
     join_watchers()
     assert clips == []
     assert recorder.stop().duration == pytest.approx(2)
+
+
+def test_a_second_press_while_the_microphone_opens_still_closes_it(streams, monkeypatch):
+    """A double-click in the panel: two requests, two threads."""
+    opening, go_on = threading.Event(), threading.Event()
+
+    class SlowStream(FakeStream):
+        def __init__(self, **kwargs):
+            opening.set()
+            go_on.wait(2)
+            super().__init__(**kwargs)
+
+    monkeypatch.setitem(sys.modules, "sounddevice", SimpleNamespace(
+        InputStream=lambda **kwargs: streams.append(SlowStream(**kwargs)) or streams[-1]))
+    recorder, _, _ = make_recorder()
+    first = threading.Thread(target=recorder.start, args=(True,))
+    first.start()
+    assert opening.wait(2)
+    second = threading.Thread(target=recorder.stop)
+    second.start()
+    second.join(0.1)
+    go_on.set()
+    first.join(2)
+    second.join(2)
+    join_watchers()
+    assert streams[0].closed and recorder._stream is None
