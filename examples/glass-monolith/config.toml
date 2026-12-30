@@ -1,6 +1,8 @@
 # Glass Monolith example — a multi-NPC campaign (characters/*.md). Switch at
 # the table with /npc vess and /npc tokk.
 
+first_npc = "vess"                  # who opens the session (default: first by file name)
+
 [llm]
 # num_ctx = 8192                    # headroom for Vess's lore file
 

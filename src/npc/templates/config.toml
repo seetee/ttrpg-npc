@@ -1,6 +1,7 @@
 # npc campaign configuration — every key is optional; defaults shown.
 # NOTE: these top-level keys must stay ABOVE the [sections].
 
+# first_npc = "vess"                # who opens the session, if the campaign has several NPCs
 # history_limit = 40                # messages kept word for word; then the older half is summarized
 # logbook_sessions_in_prompt = 3    # previous session summaries the NPC remembers
 # checkpoint_every_turns = 20       # auto-save logbook every N player turns
