@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.2] — 2026-12-30
+
+### Changed
+
+- The overlay leaves more of the map free: only the name and state until somebody
+  speaks, and no session number.
+
 ## [1.7.1] — 2026-12-30
 
 ### Added
