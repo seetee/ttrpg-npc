@@ -352,3 +352,14 @@ def test_a_summary_works_on_a_server_without_streaming():
         return httpx.Response(200, json={"choices": [{"message": {"content": "whole"}}]})
 
     assert make_client(handler).summarize_session("t", "", stop=lambda: False) == "whole"
+
+
+@pytest.mark.parametrize("stop", [None, lambda: False])
+def test_an_empty_summary_never_replaces_a_good_one(stop):
+    def handler(request):
+        if json.loads(request.content).get("stream"):
+            return httpx.Response(200, text="data: [DONE]\n\n")
+        return httpx.Response(200, json={"choices": [{"message": {"content": " "}}]})
+
+    with pytest.raises(LlmError, match="empty"):
+        make_client(handler).summarize_session("t", "", "what we knew", stop=stop)

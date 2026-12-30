@@ -87,7 +87,10 @@ def test_a_failed_summary_keeps_the_turns_for_the_next_one(app):
 
     app.llm.during_summary = broken
     say(app, "one", "two", "three", "four")
-    assert len(app.history) == 4 and of_type(app, ErrorOccurred)
-    app.llm.during_summary = lambda: None
+    # not in the logbook, so not forgotten either...
+    assert len(app.history) == 8 and of_type(app, ErrorOccurred)
     say(app, "five", "six")
+    assert len(app.history) < 12  # ...unless the prompt would get too long
+    app.llm.during_summary = lambda: None
+    say(app, "seven", "eight")
     assert "one" in app.llm.summarize_calls[0][0]

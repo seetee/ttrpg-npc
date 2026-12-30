@@ -136,7 +136,8 @@ class _ChatClient:
     def summarize_session(self, transcript: str, logbook_tail: str,
                           so_far: str = "", stop=None) -> str:
         """`stop` is asked between words; when it says yes, the work is
-        dropped with SummaryInterrupted."""
+        dropped with SummaryInterrupted. Never returns an empty summary: it
+        would replace what the logbook already says."""
         prompt = ""
         if logbook_tail.strip():
             prompt += ("Previous logbook entries (background ONLY — do not "
@@ -155,10 +156,15 @@ class _ChatClient:
                         if stop():
                             raise SummaryInterrupted
                         words.append(word)
-                return "".join(words).strip()
+                return self._not_empty("".join(words))
             except StreamingNotSupported:
                 pass
-        return self.chat(SUMMARIZER_SYSTEM, messages)
+        return self._not_empty(self.chat(SUMMARIZER_SYSTEM, messages))
+
+    def _not_empty(self, summary: str) -> str:
+        if not summary.strip():
+            raise LlmError("the model returned an empty summary")
+        return summary.strip()
 
     def is_up(self) -> bool:
         try:

@@ -95,9 +95,14 @@ The easiest way is from [PyPI](https://pypi.org/project/ttrpg-npc/) — the
 package is `ttrpg-npc`, the installed command is `npc`:
 
 ```bash
-uv tool install ttrpg-npc             # or: pipx install ttrpg-npc
-uv tool install "ttrpg-npc[cuda]"     # with NVIDIA GPU (adds CUDA libs for whisper)
+uv tool install --python 3.14 ttrpg-npc
+uv tool install --python 3.14 "ttrpg-npc[cuda]"     # with NVIDIA GPU (adds CUDA libs for whisper)
 ```
+
+`--python 3.14` matters: `onnxruntime`, which the speech recognition needs, does
+not support Python 3.15 yet (checked 2026-12-30). Python 3.11 to 3.14 work.
+If you prefer `pipx`, and `python3 --version` says one of those, use
+`pipx install ttrpg-npc`.
 
 That puts `npc` on your PATH (`~/.local/bin`); the `uv run` prefix in the
 examples below becomes optional.
@@ -107,7 +112,7 @@ examples below becomes optional.
 > extension against whichever Python your installer picked — that Python needs
 > its dev headers. Either install them (`sudo apt install python3-dev
 > build-essential`, step 1 above), or have uv build against a managed Python
-> that bundles its own: `uv tool install --managed-python ttrpg-npc`.
+> that bundles its own: `uv tool install --managed-python --python 3.14 ttrpg-npc`.
 
 **Or from source**, if you want to hack on it:
 
@@ -127,7 +132,7 @@ uv run npc <command> …
 ```
 
 To get a direct `npc` command from a clone too, install it as an editable uv
-tool: `uv tool install --editable ~/path/to/npc` — it then always runs the
+tool: `uv tool install --python 3.14 --editable ~/path/to/npc` — it then always runs the
 current code in your clone; pulling new commits is enough, no reinstall.
 
 ### 4. Check everything

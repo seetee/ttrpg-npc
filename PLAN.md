@@ -190,6 +190,15 @@ which NPC a game master's note was for.
 - [x] Only the name and state until somebody speaks
 - [x] No session number: the players know which evening it is
 
+## 1.7.3 — second audit
+
+Everything changed since 1.0.1, before publishing.
+
+- [x] Libraries updated; no known security holes left
+- [x] Installs on computers where Python 3.15 is the default
+- [x] An empty or failed summary never costs the NPC its memory
+- [x] A double-click on Talk never leaves the microphone open
+
 ## Left out
 
 An OBS dock (not possible on Wayland), our own StreamController plugin, music and
