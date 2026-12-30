@@ -95,8 +95,11 @@ header {
   align-items: baseline;
   justify-content: space-between;
   gap: 1em;
-  padding-block-end: 0.45em;
-  border-block-end: 1px solid var(--faint);
+
+  main:has(dd:not(:empty)) & {          /* a rule only above something */
+    padding-block-end: 0.45em;
+    border-block-end: 1px solid var(--faint);
+  }
 
   h1 {
     font-size: 1em;
@@ -119,8 +122,9 @@ header {
 }
 
 dl {
-  margin-block: 0.75em;
-  min-block-size: 3.2em;
+  margin-block-start: 0.75em;
+
+  &:not(:has(dd:not(:empty))) { display: none; }  /* leave the map free */
 
   dt {
     font-size: 0.72em;
@@ -150,17 +154,11 @@ dl {
   }
 }
 
-footer {
-  display: flex;
-  justify-content: space-between;
-  gap: 1em;
-  padding-block-start: 0.4em;
-  border-block-start: 1px solid var(--faint);
+#link {
+  margin-block-start: 0.6em;
   font-size: 0.68em;
   letter-spacing: 0.22em;
-  color: var(--label);
-
-  #link { color: var(--alert); }
+  color: var(--alert);
 }
 
 /* On the TV (/?tv, the link for OBS): text for reading from the sofa, and the
@@ -206,10 +204,7 @@ footer {
     <dt id="reply-label">npc</dt>
     <dd id="reply"></dd>
   </dl>
-  <footer>
-    <p id="session">SESSION ··</p>
-    <p id="link" hidden>LINK SEVERED · RE-ATTUNING…</p>
-  </footer>
+  <p id="link" hidden>LINK SEVERED · RE-ATTUNING…</p>
   <!-- the plate speaks in glyphs and streams word by word; these two say it
        plainly, and each finished line once -->
   <p class="announce" role="status" id="status-text"></p>
@@ -232,6 +227,7 @@ const PLAIN = {
   pondering: "Thinking",
 };
 let streamed = "";
+let session;            // tells a new session from a lost connection
 let state = "idle";
 let pondering = false;  // hesitate-mode secret awaiting the GM (content-free)
 
@@ -271,16 +267,14 @@ function introduce(name) {
 
 function handle(event) {
   switch (event.type) {
-    case "Hello": {
-      const session = `SESSION ${String(event.session_no ?? "··").padStart(2, "0")}`;
+    case "Hello":
       // a reconnect in the middle of a conversation keeps what is on screen
       if (event.npc_name !== el("name").textContent
-          || session !== el("session").textContent) {
-        el("session").textContent = session;
+          || event.session_no !== session) {
+        session = event.session_no;
         introduce(event.npc_name ?? "npc");
       }
       break;
-    }
     case "StateChanged":
       state = event.state;                 // idle|recording|processing|speaking
       renderState();
