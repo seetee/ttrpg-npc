@@ -51,6 +51,24 @@ STT → LLM → TTS turns. Read `ARCHITECTURE.md` for the full picture and
 the secrets leak guarantee, the single shared `AudioPlayer`, DM-only event
 tiers on the overlay).
 
+## Releasing
+
+For the maintainer. A version on PyPI can never be replaced, only followed by a
+new one.
+
+1. Set the version in `pyproject.toml` and `src/npc/__init__.py`, run `uv lock`,
+   and date the entry in `CHANGELOG.md`. Merge when CI is green.
+2. Look for known security holes:
+   `uv export --all-extras --no-dev --no-hashes --no-emit-project > /tmp/req.txt`,
+   then `uvx pip-audit -r /tmp/req.txt --no-deps --disable-pip`.
+3. Build from `main` with `uv build`, and read the file list of the source
+   package: `tar tzf dist/ttrpg_npc-X.Y.Z.tar.gz`. `pyproject.toml` names what may
+   be in it; 1.0.0 and 1.0.1 shipped private settings by mistake.
+4. Tag `vX.Y.Z`, push the tag, and create the GitHub release with both files.
+5. `uv publish dist/ttrpg_npc-X.Y.Z*`, with the username `__token__` and a PyPI
+   token limited to this project. Name the version: `dist/` may hold older files.
+6. Install it as the README says and run `npc doctor`.
+
 ## Pull requests
 
 - Keep `uv run pytest` and `uv run ruff check .` green.
