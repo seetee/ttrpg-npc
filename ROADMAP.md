@@ -87,7 +87,16 @@
 
 - **Fast and mindful in long sessions** ✓ — what is forgotten is summarized first.
 
+### v1.7.0
+
+- **No session lost** ✓ — `/quit` asks, and the next start rescues what a closed
+  window or a crash left behind.
+
 ## Possible future work
+
+- **Pack and move a campaign** — one command to back it up or take it to another
+  computer; `campaigns/` is not in Git.
+- **A tablet panel for the game master** — it shows secrets, so it needs pairing.
 
 - **Streaming peek-ahead narration filter** — only if the probe starts showing
   quoteless leading narration again (prompt currently holds it at ~1 in 7,

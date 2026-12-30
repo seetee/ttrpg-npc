@@ -328,14 +328,18 @@ whether a decision waits for you. Tab completes commands, names and secret ids.
 | `/reload` | re-read `character.md`, `adventure.md`, `config.toml` |
 | `/status` | current state, model, session number |
 | `/end` | summarize the session into the logbook and exit |
-| `/quit` | exit without saving a summary |
+| `/quit`, `/exit` | exit; asks about saving if something isn't in the logbook |
 | Ctrl-C / Ctrl-D | exit, after asking whether to save the summary |
 
 Ending with `/end` is what gives the NPC memory: the LLM distills the session's
 transcript into a dated logbook entry (location, the NPC's attitude, highlights,
 open threads), and the most recent entries are fed back to it next session. The
-logbook also auto-checkpoints every 20 player turns, so a crash costs the NPC
-at most the last few exchanges — and those are still in `sessions/`.
+logbook also auto-checkpoints every 20 player turns.
+
+**If the window closes, the program crashes or the battery dies,** nothing is
+lost. The next start finds the session and asks whether to add it to the logbook.
+Answer no, and it won't ask about that session again; the transcript stays in
+`sessions/` either way.
 
 **During a long session** the NPC remembers the latest 10 to 20 exchanges word
 for word. Older ones are condensed into the logbook before they are dropped:
