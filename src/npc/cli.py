@@ -590,8 +590,8 @@ def quickstart(app, config, voice_on: bool) -> str:
     lines.append("  /say <text>       typed player line — the NPC answers aloud")
     lines.append("  <text> + Enter    GM note to the NPC (\"be more hostile\")")
     if len(app.roster) > 1:
-        lines.append(f"  /npc <name>       switch NPC ({len(app.roster)} in "
-                     "this campaign)")
+        others = ", ".join(s.name for s in app.roster.values() if s is not app.active)
+        lines.append(f"  /npc <name>       switch NPC — also here: {others}")
     locked = sum(len(slot.secrets.locked()) for slot in app.roster.values())
     if locked:
         clue = "clue" if locked == 1 else "clues"
